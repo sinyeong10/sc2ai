@@ -60,6 +60,8 @@ def main():
             if log:
                 rec = {"run": run, "action": a, "obs": dataclasses.asdict(o) if dataclasses.is_dataclass(o) else vars(o)}
                 log.write(json.dumps(rec, ensure_ascii=False) + "\n")
+        if obs[-1].error:
+            print(f"  명령이 동작하지 않아 끝냄: {obs[-1].error}")
         print(f"  종료 프레임: {end}   ({wall:.1f}s)")
         ends.append(end)
 

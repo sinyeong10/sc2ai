@@ -10,6 +10,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_MAP = "(2)Astral Balance.scm"
 DEFAULT_SEED = 12345
+NO_CHANGE_FACTOR = 1.5      # 가장 긴 생산·건설 시간의 이 배만큼 아무 변화가 없으면 명령이 동작하지 않는 것으로 보고 끝낸다
 DEFAULT_START_PLAYER = 0   # 맵의 P1 자리. 기존 실게임 기록(UMS 변환 맵)도 P1 자리였다
 
 

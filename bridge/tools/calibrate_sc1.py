@@ -43,6 +43,17 @@ def only(counter, what):
     return next(iter(counter))
 
 
+def gateway_room(rows):
+    """완성된 파일런 수별로 들어간 게이트의 최대 수. 짓는 순서에 따라 이보다 적게 들어갈 수도 있다."""
+    if not rows:
+        raise SystemExit("게이트 자리 기록(set=room)이 없다. record_sc1.py 를 다시 돌린다")
+    most, out = 0, []
+    for p in range(1, max(r["pylons"] for r in rows) + 1):
+        most = max([most] + [r["gates"] for r in rows if r["pylons"] == p])
+        out.append(most)
+    return out
+
+
 def calibrate(rows):
     go, mine, ret, spawn = (defaultdict(list) for _ in range(4))
     stand, drop, hop = defaultdict(list), defaultdict(list), defaultdict(list)
@@ -174,7 +185,7 @@ def main():
     fit = [r for r in rows if r["set"] == "fit" and r["end"] is not None]
     if len({r["map"] for r in fit}) != 1:
         raise SystemExit("맵이 섞여 있거나 fit 판이 없다")
-    prof = calibrate(fit)
+    prof = {**calibrate(fit), "gateway_room": gateway_room([r for r in rows if r["set"] == "room"])}
     out = profile_path(prof["map"])
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(prof, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")

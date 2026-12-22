@@ -207,6 +207,8 @@ private:
     std::vector<BWAPI::Unit> patches_;             // 넥서스 근처 미네랄, 거리순
     std::vector<BWAPI::Unit> geysers_;             // 본진 간헐천 (건설 위치가 가스 길을 막지 않게)
     std::map<int, BWAPI::Unit> workerPatch_;       // 프로브 ID -> 패치
+    std::vector<BWAPI::Unit> startWorkers_;  // 완성 이벤트를 받은 시작 일꾼(OpenBW). 다 모이면 정해진 순서로 배정한다
+    int startWorkersLeft_ = 0;
     std::vector<int> commandLog_;                  // 이번 에피소드의 명령열
     std::string logPath_;
     int waitEvery_ = 200;
@@ -215,7 +217,16 @@ private:
     // 인구 예약: 스타1은 큐에 넣은 유닛의 인구를 생산이 시작될 때 센다(supplyUsed 에 안 잡힘). 실행기가 내린 명령 기준으로
     // 직접 센다. 안 그러면 인구 한도를 넘는 질럿 명령이 통과해 영원히 시작되지 못하고 에피소드가 끝나지 않는다(2026-11-08).
     int issuedSupply_ = 0;      // BW 2배 단위
-    int maxFrames_ = 40000;     // 이 프레임을 넘기면 대기 중 명령을 실패로 응답한다 (BUILD_EXEC_MAX_FRAMES)
+    int maxFrames_ = 40000;     // 이 프레임을 넘기면 대기 중 명령을 실패로 응답한다 (BUILD_EXEC_MAX_FRAMES). 0 이면 제한 없음(OpenBW 기본)
+    // 동작하지 않는 명령의 종료 (BUILD_EXEC_NO_CHANGE_FRAMES): 명령을 기다리는 동안 유닛·건물·생산에 이만큼 변화가 없으면
+    // accepted=false, done=true 로 끝낸다. -1 이면 가장 긴 생산·건설 시간의 1.5배(OpenBW 기본), 0 이면 끔(1.16.1 기본)
+    int noChangeFrames_ = 0;
+    bool endsOnFailure() const { return noChangeFrames_ != 0 && !live_; }
+    bool ended_ = false;        // 이 판은 끝났다(목표 달성 또는 실패). 다음 reset 까지 명령을 받지 않는다
+    int lastChangeFrame_ = 0;
+    std::vector<int> lastProgress_;
+    std::vector<int> progress() const;
+    int noChangeLimit() const;
     int curSpeed_ = -1;         // 에피소드 중 0(최대), 대기 중 42(보통) — 창이 응답하게
     bool live_ = false;
     int reserveMinerals_ = 0;   // 예비 자원(reserve 메시지): 이 아래로는 쓰지 않는다

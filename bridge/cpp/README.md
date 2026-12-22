@@ -104,6 +104,8 @@ BWAPILIB은 정적 라이브러리)을 CMake에 옮겼다. 공식 예제는 동�
 | `BUILD_EXEC_FRAME_SKIP` | `0` | `setFrameSkip` 값 |
 | `BUILD_EXEC_WAIT_EVERY` | `200` | 대기 중 `wait` 메시지 간격(프레임) |
 | `BUILD_EXEC_LOG` | `build_exec_log.jsonl` | 명령 실행 시점 관측 로그 |
+| `BUILD_EXEC_NO_CHANGE_FRAMES` | OpenBW `-1`, 1.16.1 `0` | 명령을 기다리는 동안 이만큼 변화가 없으면 판을 끝낸다(프레임). `-1`이면 가장 긴 생산·건설 시간 × 1.5, `0`이면 끔 |
+| `BUILD_EXEC_MAX_FRAMES` | OpenBW `0`, 1.16.1 `40000` | 판 전체 길이 제한(프레임). `0`이면 끔 |
 | `BUILD_EXEC_START_PLAYER` | `-1` | 시작 자리(플레이어 번호) 고정. 다른 자리가 나오면 다시 시작한다. `-1`이면 고정하지 않음 |
 | `BUILD_EXEC_TRACE` | 없음 | 유닛 상태가 바뀔 때마다 적을 파일. 경량 시뮬레이터 보정용 |
 | `OPENBW_GAME_SEED` | 없음 | OpenBW 전용. 게임을 만들 때의 시드. `reset`의 `seed`로 실행기가 매번 다시 정한다 |

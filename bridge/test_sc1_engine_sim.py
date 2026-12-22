@@ -94,6 +94,14 @@ def test_env():
         check("불가능한 명령은 accepted=False, done=True", not o.accepted and o.done and bool(o.error), o.error)
 
 
+def test_no_change(F):
+    """한계는 가장 긴 생산·건설 시간(게이트 900)의 1.5배이고, 정상 판의 기다림은 그보다 짧다."""
+    check("변화 없는 한계 = 900 x 1.5", es.NO_CHANGE == 1350 == F.no_change, es.NO_CHANGE)
+    rows = [json.loads(x) for x in (ROOT / "data" / "sc1_openbw_check.jsonl").read_text(encoding="utf-8").splitlines()]
+    cut = [r["seq"] for r in rows if es.simulate(r["seq"], F, r["target"])[1] is None]
+    check(f"OpenBW 에서 끝난 {len(rows)}판을 하나도 끊지 않음", not cut, cut[:2] or "")
+
+
 def test_accuracy(F):
     """OpenBW 로 미리 돌려 둔 판과 비교한다. 자료를 만드는 데 쓰지 않은 명령열이다 (data/sc1_openbw_check.jsonl)."""
     rows = [json.loads(x) for x in (ROOT / "data" / "sc1_openbw_check.jsonl").read_text(encoding="utf-8").splitlines()]
@@ -125,6 +133,7 @@ if __name__ == "__main__":
     test_data()
     test_rules(F)
     test_env()
+    test_no_change(F)
     test_accuracy(F)
     test_search(F)
     test_loss()

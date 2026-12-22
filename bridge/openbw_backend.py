@@ -57,9 +57,11 @@ def _kill_with_parent(proc):
 
 
 class OpenBWBackend(RemoteBackend):
-    """map/seed/start_player 를 주지 않으면 sc1_config 의 기본값. trace 는 보정용 기록 파일 경로."""
+    """map/seed/start_player 를 주지 않으면 sc1_config 의 기본값. trace 는 보정용 기록 파일 경로.
+    no_change_frames: 명령을 기다리며 아무 변화가 없을 때 끝내는 한계. 안 주면 실행기가 가장 긴 생산·건설 시간의 1.5배로 정한다."""
 
-    def __init__(self, map=None, seed=None, start_player=None, timeout=60.0, module="BuildExecutor", trace=None):
+    def __init__(self, map=None, seed=None, start_player=None, timeout=60.0, module="BuildExecutor", trace=None,
+                 no_change_frames=None):
         self.proc = self._close_job = self._log = None
         check_ready(module)
         self.map_path = cfg.resolve_map(map)
@@ -80,7 +82,8 @@ class OpenBWBackend(RemoteBackend):
             "BWAPI_CONFIG_AUTO_MENU__GAME_TYPE": "USE_MAP_SETTINGS" if "UMS" in self.map_path.stem.split() else "MELEE",
             "OPENBW_ENABLE_UI": "0", "BUILD_EXEC_HOST": HOST, "BUILD_EXEC_PORT": str(port), "BUILD_EXEC_LOG": os.devnull,
             "OPENBW_GAME_SEED": str(self.seed),  # reset 마다 실행기가 다시 정한다. 이건 첫 게임용
-            "BUILD_EXEC_START_PLAYER": str(self.start_player), "BUILD_EXEC_TRACE": str(trace or "")})
+            "BUILD_EXEC_START_PLAYER": str(self.start_player), "BUILD_EXEC_TRACE": str(trace or ""),
+            "BUILD_EXEC_NO_CHANGE_FRAMES": str(-1 if no_change_frames is None else int(no_change_frames))})
         self._log = tempfile.TemporaryFile()
         try:
             self.proc = subprocess.Popen([str(BIN / "BWAPILauncher.exe")], cwd=base, env=env, stdin=subprocess.DEVNULL,

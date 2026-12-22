@@ -13,6 +13,7 @@
 """
 from __future__ import annotations
 
+import copy
 import heapq
 import json
 import sys
@@ -20,12 +21,14 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from env import BuildEnv, Obs  # noqa: E402
-from sc1_config import DEFAULT_START_PLAYER, map_name, profile_path  # noqa: E402
+from sc1_config import DEFAULT_START_PLAYER, NO_CHANGE_FACTOR, map_name, profile_path  # noqa: E402
 
 UNITS = json.loads((Path(__file__).resolve().parent / "data" / "sc1_units.json").read_text(encoding="utf-8"))["units"]
 ACTIONS = {0: "probe", 1: "pylon", 2: "gateway", 3: "zealot"}
 COST = {a: UNITS[n]["minerals"] for a, n in ACTIONS.items()}
 START_MINERALS, START_WORKERS, TRIP, QUEUE = 50, 4, 8, 5
+NO_CHANGE = int(max(UNITS[n]["time"] for n in ACTIONS.values()) * NO_CHANGE_FACTOR)   # 게이트 900 → 1350
+FINISHED = "episode already finished"
 SEARCH_RANGE = 8 * 32                     # 빈 덩이를 찾는 범위 (order_MoveToMinerals)
 GO, MINE, BACK, BUILD = range(4)          # 일꾼 상태. MINE 은 차례를 기다리는 동안을 포함한다
 ARRIVE, DELIVER, SPAWN, PLACED, CHECK = range(5)   # CHECK: 건물 완성·질럿 완성. 기다리던 명령의 조건을 다시 본다
@@ -47,6 +50,8 @@ class Profile:
         self.pylon_at, self.gateway_at = data["pylon_at"], data["gateway_at"]
         self.pylon_anchor, self.gateway_anchor = data["pylon_anchor"], data["gateway_anchor"]
         self.latency = data["latency"]
+        self.gateway_room = data["gateway_room"]        # 완성된 파일런이 1, 2, ... 개일 때 들어간 게이트의 최대 수
+        self.no_change = NO_CHANGE
         n = len(self.go)
         self.n = n
         unit, building = data["unit_extra"], data["building_extra"]
@@ -89,7 +94,8 @@ def load_profile(map=None) -> Profile:
 
 class EngineSim:
     __slots__ = ("F", "target", "t", "end", "times", "error", "minerals", "events", "free_at", "patch", "phase", "since", "until",
-                 "origin", "mined", "used", "nexus", "pylons", "gates", "making", "n_pylon", "n_gate", "n_zealot")
+                 "origin", "mined", "used", "nexus", "pylons", "gates", "making", "n_pylon", "n_gate", "n_zealot",
+                 "changed", "stopped")
 
     def __init__(self, profile: Profile, target: int):
         F = self.F = profile
@@ -112,11 +118,14 @@ class EngineSim:
         self.gates = []                                   # [완성 시각, 질럿 완성 시각들]
         self.making = []                                  # 질럿 완성 시각
         self.n_pylon = self.n_gate = self.n_zealot = 0    # 명령한 수
+        self.changed = 0.0                                # 유닛·건물이 마지막으로 바뀐 시각
+        self.stopped = None                               # 명령이 동작하지 않아 끝난 프레임
 
     def copy(self):
         o = EngineSim.__new__(EngineSim)
         o.F, o.target, o.t, o.end, o.error = self.F, self.target, self.t, self.end, self.error
         o.minerals, o.used = self.minerals, self.used
+        o.changed, o.stopped = self.changed, self.stopped
         o.n_pylon, o.n_gate, o.n_zealot = self.n_pylon, self.n_gate, self.n_zealot
         for k in ("times", "events", "free_at", "patch", "phase", "since", "until", "origin", "mined", "nexus", "pylons", "making"):
             setattr(o, k, getattr(self, k)[:])
@@ -129,6 +138,8 @@ class EngineSim:
         ev, F = self.events, self.F
         while ev and ev[0][0] <= t:
             now, w, kind = heapq.heappop(ev)
+            if kind >= SPAWN:
+                self.changed = now
             if kind == ARRIVE:
                 p = self.patch[w]
                 if self.free_at[p] > now:
@@ -196,20 +207,32 @@ class EngineSim:
         return placed
 
     # ---- 명령
-    def _refuse(self, why):
+    def _refuse(self, why, t=None):
+        """명령이 동작하지 않는다: 판을 끝낸다. 이 뒤의 명령은 받지 않는다."""
         self.error = why
+        if self.stopped is None and self.end is None:
+            self.stopped = max(self.t, 0) if t is None else t
         return None
+
+    def wait(self, frames):
+        """명령 없이 frames 만큼 보낸다 (행동 8). 도착한 프레임을 돌려준다."""
+        self.t = max(self.t, self.end or 0, self.stopped or 0) + 1 + frames
+        self._advance(self.t)
+        return self.t
 
     def cap_at(self, t):
         return UNITS["nexus"]["supply_provided"] + UNITS["pylon"]["supply_provided"] * sum(1 for c in self.pylons if c <= t)
 
     def step(self, a):
-        """명령 a 를 실행하고 실행 프레임을 돌려준다. 영원히 불가능하면 None 이고 error 에 이유가 남는다."""
+        """명령 a 를 실행하고 실행 프레임을 돌려준다. 동작하지 않으면 None 이고 판이 끝나며 error 에 이유가 남는다.
+
+        기다리는 동안 NO_CHANGE 프레임(가장 긴 생산·건설 시간의 1.5배) 동안 유닛·건물에 변화가 없으면 동작하지 않는 것으로 본다.
+        영영 불가능한 것이 분명하면 기다리지 않는다. 적이 없어 밖에서 상황이 바뀔 일도 없다."""
         F, name = self.F, ACTIONS.get(a)
+        if self.end is not None or self.stopped is not None:
+            return self._refuse(FINISHED)
         if name is None:
-            return self._refuse(f"모르는 action {a}")
-        if self.end is not None:
-            return self._refuse("이미 끝난 판")
+            return self._refuse(f"unknown action {a} (sc1-python 은 {sorted(ACTIONS)} 와 8, 9 만 안다)")
         u, cost = UNITS[name], COST[a]
         if u["supply_required"] and self.used + u["supply_required"] > min(200, 9 + 8 * self.n_pylon):
             return self._refuse("supply impossible (need pylon)")
@@ -217,14 +240,19 @@ class EngineSim:
             return self._refuse("no pylon")
         if a == 3 and not self.n_gate:
             return self._refuse("requires Protoss_Gateway")
-        t = self.t + 1
+        asked = t = self.t + 1
         while True:                                       # 조건은 사건이 있을 때만 바뀐다. 일꾼이 있는 한 사건은 늘 남아 있다
+            limit = max(self.changed, asked) + F.no_change
+            if t >= limit:
+                return self._refuse(f"no change for {F.no_change} frames", _ceil(limit))
             self._advance(t)
             late = False
             if self.minerals >= cost and (not u["supply_required"] or self.used + u["supply_required"] <= self.cap_at(t)):
                 if self._issue(a, t):
                     break
-            while self.minerals < cost:                   # 돈이 모일 때까지는 다른 조건을 볼 필요가 없다
+                if self.stopped is not None:
+                    return None
+            while self.minerals < cost and t < limit:                   # 돈이 모일 때까지는 다른 조건을 볼 필요가 없다
                 t = max(t + 1, _ceil(self.events[0][0]))
                 self._advance(t)
                 late = True
@@ -256,7 +284,12 @@ class EngineSim:
             heapq.heappush(self.events, (placed + F.pylon, -1, CHECK))
             return True
         if a == 2:
-            if not any(c <= t for c in self.pylons):
+            ready = sum(1 for c in self.pylons if c <= t)
+            if not ready:
+                return False
+            if self.n_gate >= F.gateway_room[min(ready, len(F.gateway_room)) - 1]:
+                if ready == len(self.pylons):             # 오고 있는 파일런도 없으면 자리가 생기지 않는다
+                    self._refuse("no powered space (need pylon)", t)
                 return False
             placed = self._send_builder(t, F.gateway_anchor, F.gateway_at[min(self.n_gate, len(F.gateway_at) - 1)])
             if placed is None:
@@ -341,11 +374,14 @@ def simulate(seq, profile, target):
 class EngineBackend(BuildEnv):
     """make_env("sc1-python"). 관측 꼴과 마지막 질럿의 응답 시점은 실행기(sc1-openbw)와 같다."""
 
-    def __init__(self, map=None, start_player=None):
+    def __init__(self, map=None, start_player=None, no_change_frames=None):
         player = DEFAULT_START_PLAYER if start_player is None else int(start_player)
         if player != DEFAULT_START_PLAYER:
             raise NoProfile(f"시작 자리 {player} 의 자료가 없다. {DEFAULT_START_PLAYER} 번 자리만 측정했다")
         self.profile = load_profile(map)
+        if no_change_frames is not None:
+            self.profile = copy.copy(self.profile)
+            self.profile.no_change = int(no_change_frames)
         self.sim = None
         self.info = {"game": "bw", "backend": "sc1-python", "map": self.profile.map, "start_player": player}
 
@@ -367,12 +403,16 @@ class EngineBackend(BuildEnv):
         state = [int(s.minerals + held), 0, int(s.used - waiting), int(s.cap_at(t)), len(s.patch), 1, 0, placed, made, t]
         extra = {"map": self.profile.map, "start_player": self.info["start_player"], "gateways_ready": ready,
                  "pylons_ready": sum(1 for c in s.pylons if c <= t), "zealots_in_production": len(s.making) - made}
-        return Obs(t, t, state, accepted, s.end is not None or not accepted, s.end, None if accepted else s.error, extra)
+        return Obs(t, t, state, accepted, s.end is not None or s.stopped is not None, s.end, None if accepted else s.error, extra)
 
-    def step(self, action):
-        if self.sim is None:
+    def step(self, action, frames=200):
+        """0~3 은 명령, 8 은 frames 만큼 기다림, 9 는 그만하기. 의미는 bridge/protocol.md 와 같다."""
+        s = self.sim
+        if s is None:
             raise RuntimeError("reset 먼저")
-        t = self.sim.step(action)
+        if action == 8:
+            return self._obs(s.wait(int(frames)))
+        t = s._refuse(FINISHED if s.end is not None or s.stopped is not None else "ended by agent") if action == 9 else s.step(action)
         if t is None:
-            return self._obs(max(self.sim.t, 0), accepted=False)
-        return self._obs(t if self.sim.end is None else self.sim.end)
+            return self._obs(max(s.t, s.stopped or 0, s.end or 0), accepted=False)
+        return self._obs(t if s.end is None else s.end)

@@ -89,6 +89,12 @@ std::vector<Unit> ordered(const Unitset& units) {
 }
 std::vector<Unit> myUnits() { return ordered(Broodwar->self()->getUnits()); }
 
+// 이 행동이 만드는 것의 생산·건설·연구 시간(프레임)
+int buildFrames(int a) {
+    if (upgradeOf(a) != UpgradeTypes::None) return upgradeOf(a).upgradeTime(upgradeOf(a).maxRepeats());
+    return typeOf(a) != UnitTypes::None ? typeOf(a).buildTime() : 0;
+}
+
 bool knownAction(int a) { return typeOf(a) != UnitTypes::None || upgradeOf(a) != UpgradeTypes::None; }
 }  // namespace
 
@@ -153,7 +159,16 @@ void BuildExecutor::onStart() {
     frameSkip_ = std::atoi(envOr("BUILD_EXEC_FRAME_SKIP", "0").c_str());
     gui_ = envOr("BUILD_EXEC_GUI", "0") == "1";
     logPath_ = envOr("BUILD_EXEC_LOG", "build_exec_log.jsonl");
+#ifdef OPENBW
+    maxFrames_ = std::atoi(envOr("BUILD_EXEC_MAX_FRAMES", "0").c_str());
+    noChangeFrames_ = std::atoi(envOr("BUILD_EXEC_NO_CHANGE_FRAMES", "-1").c_str());
+#else
     maxFrames_ = std::atoi(envOr("BUILD_EXEC_MAX_FRAMES", "40000").c_str());
+    noChangeFrames_ = std::atoi(envOr("BUILD_EXEC_NO_CHANGE_FRAMES", "0").c_str());
+#endif
+    ended_ = false;
+    lastChangeFrame_ = 0;
+    lastProgress_.clear();
     issuedSupply_ = Broodwar->self()->supplyUsed();
     curSpeed_ = -1;
 
@@ -358,9 +373,21 @@ void BuildExecutor::onFrame() {
 
     if (pending_.active && pending_.type == "step") {
         // 안전장치: 실행 불가능한 명령(인구·자원이 영원히 안 되는 경우)으로 게임이 끝없이 돌지 않게 한다
-        if (Broodwar->getFrameCount() > maxFrames_) {
+        if (maxFrames_ > 0 && Broodwar->getFrameCount() > maxFrames_) {
             finishPending(false, "frame limit " + std::to_string(maxFrames_));
             return;
+        }
+        // 적도 사람도 없으면 가장 긴 건설보다 오래 아무 변화가 없는 판은 앞으로도 바뀌지 않는다
+        if (endsOnFailure() && pending_.action != 8 && endFrame_ < 0) {
+            int now = Broodwar->getFrameCount();
+            std::vector<int> cur = progress();
+            if (cur != lastProgress_) { lastProgress_ = cur; lastChangeFrame_ = now; }
+            int since = std::max(lastChangeFrame_, pending_.sinceFrame), limit = noChangeLimit();
+            if (now - since >= limit) {
+                finishPending(false, "no change for " + std::to_string(limit) + " frames (waiting: "
+                              + (pending_.awaitingEnd ? "last zealot" : lastWhy_) + ")");
+                return;
+            }
         }
         if (pending_.awaitingEnd) {
             // 마지막 질럿 명령은 완성까지 기다렸다가 done=true, end_frame과 함께 응답한다 (SimBackend와 같은 의미)
@@ -376,7 +403,7 @@ void BuildExecutor::onFrame() {
         if (pending_.action == 8) {
             if (Broodwar->getFrameCount() >= pending_.untilFrame) {
                 // 에피소드가 끝난 뒤의 대기도 허용한다(측정용). done 은 endFrame_ 로 판단된다
-                std::string out = obsJson(pending_.id, true, endFrame_ >= 0, endFrame_, "");
+                std::string out = obsJson(pending_.id, true, endFrame_ >= 0 || ended_, endFrame_, "");
                 lastId_ = pending_.id;
                 lastReply_ = out;
                 pending_ = Pending();
@@ -403,13 +430,36 @@ void BuildExecutor::onFrame() {
         } else if (!why.empty() && why.rfind("fatal:", 0) == 0) {
             // 영원히 불가능한 명령(인구 한도 초과, 선행 건물 없음, 반복 거부)은 기다리지 않고 바로 accepted=false 로 응답한다
             finishPending(false, why.substr(6));
+            return;
         } else if (Broodwar->getFrameCount() - lastWaitFrame_ >= waitEvery_) {
             lastWaitFrame_ = Broodwar->getFrameCount();
             mj::Writer w;
             w.key("type").value("wait").key("id").value(pending_.id).key("frame").value(lastWaitFrame_).key("reason").value(why);
             reply(w.str());
         }
+        lastWhy_ = why;
     }
+}
+
+// 진행 상황: 유닛 수, 완성된 수, 큐에 있는 수, 놓이지 않은 건설, 실행한 명령. 미네랄은 넣지 않는다. 일꾼이 있는 한 늘 쌓여서,
+// 질럿이 영영 나오지 않는 판에서도 "변화"로 보인다
+std::vector<int> BuildExecutor::progress() const {
+    int units = 0, done = 0, queued = 0;
+    for (auto u : myUnits()) {
+        ++units;
+        if (u->isCompleted()) ++done;
+        queued += static_cast<int>(u->getTrainingQueue().size()) + (u->isUpgrading() ? 1 : 0);
+    }
+    return {units, done, queued, static_cast<int>(watches_.size()), static_cast<int>(commandLog_.size())};
+}
+
+// 변화 없이 기다려 주는 한계 = 가장 긴 생산·건설 시간 x 1.5. 기본 빌드(일꾼·파일런·게이트·질럿)에서는 게이트 900 → 1350.
+// 넥서스나 업그레이드처럼 더 긴 것을 시킨 판은 그 시간을 기준으로 한다
+int BuildExecutor::noChangeLimit() const {
+    if (noChangeFrames_ > 0) return noChangeFrames_;
+    int longest = std::max(UnitTypes::Protoss_Gateway.buildTime(), buildFrames(pending_.action));
+    for (int a : commandLog_) longest = std::max(longest, buildFrames(a));
+    return longest * 3 / 2;
 }
 
 // ------------------------------------------------------------------ 이벤트
@@ -426,8 +476,22 @@ void BuildExecutor::onUnitComplete(Unit unit) {
         // 새 일꾼 배정: 2배수 미만 기지(가까운 곳 먼저) → 3배수 미만 → 가장 가까운 기지, 그 기지에서 가장 덜 붐비는 덩이.
         // 사용자 규칙(2026-11-08 밤): 목표는 3배수, 각 기지는 2배수를 남기고 넘는 일꾼은 멀티로.
         // 예전엔 본진 덩이 목록(patches_)에서만 골라 멀티가 있어도 새 일꾼이 본진으로 갔다
-        Unit p = choosePatch(unit);
-        if (p) { workerPatch_[unit->getID()] = p; unit->gather(p); }
+        std::vector<Unit> fresh{unit};
+#ifdef OPENBW
+        // 시작 일꾼도 첫 프레임에 이 이벤트를 받는데, 받는 순서가 메모리 주소 순서다. 다 모은 뒤 정해진 순서로 배정한다.
+        // 받는 대로 배정하면 프로세스 60개 중 하나꼴로 다른 게임이 됐다(2026-12-22)
+        if (startWorkersLeft_ > 0 && startRank.count(unit->getID())) {
+            startWorkers_.push_back(unit);
+            if (--startWorkersLeft_ > 0) return;
+            fresh.swap(startWorkers_);
+            startWorkers_.clear();
+            std::sort(fresh.begin(), fresh.end(), unitBefore);
+        }
+#endif
+        for (auto u : fresh) {
+            Unit p = choosePatch(u);
+            if (p) { workerPatch_[u->getID()] = p; u->gather(p); }
+        }
     } else if (t == UnitTypes::Protoss_Zealot) {
         ++zealotsCompleted_;
         if (target_ > 0 && zealotsCompleted_ >= target_ && endFrame_ < 0) {
@@ -570,6 +634,15 @@ void BuildExecutor::handleMessage(const std::string& line) {
     } else if (type == "step") {
         if (pending_.active) { sendError(id, "busy: 이전 명령 대기 중", false); return; }
         int action = m["action"].asInt(-1);
+        if (endsOnFailure() && action != 8) {
+            // 끝난 판에는 명령을 받지 않는다. 예전엔 거부된 뒤에도 다음 명령이 실행돼 끝난 판이 이어졌다
+            if (ended_) { reply(obsJson(id, false, true, endFrame_, "episode already finished")); return; }
+            if (action == 9 || !knownAction(action)) {
+                ended_ = true;
+                reply(obsJson(id, false, true, endFrame_, action == 9 ? "ended by agent" : "unknown action " + std::to_string(action)));
+                return;
+            }
+        }
         if (action == 9) { reply(obsJson(id, false, true, endFrame_, "ended by agent")); return; }
         if (action != 8 && !knownAction(action)) { sendError(id, "모르는 action", false); return; }
         if (action == 8) {
@@ -754,6 +827,7 @@ void BuildExecutor::finishPending(bool accepted, const std::string& error) {
     lastId_ = pending_.id;
     lastReply_ = out;
     pending_ = Pending();
+    if (done && endsOnFailure()) ended_ = true;
     if (done) episodeActive_ = false;  // 다음 reset까지 프레임 블로킹 해제 (게임은 그냥 흘러간다)
     reply(out);
 }
@@ -1296,6 +1370,8 @@ void BuildExecutor::assignMinerals() {
     for (auto u : myUnits())
         if (u->getType().isWorker()) workers.push_back(u);
     std::sort(workers.begin(), workers.end(), unitBefore);
+    startWorkers_.clear();
+    startWorkersLeft_ = static_cast<int>(workers.size());
     for (size_t i = 0; i < workers.size(); ++i) {
         Unit p = patches_[i % patches_.size()];
         workerPatch_[workers[i]->getID()] = p;
@@ -1842,7 +1918,9 @@ bool BuildExecutor::tryExecute(int action, std::string& why) {
     // 두지 않으면 같은 돈으로 두 번 명령하게 된다 (2026-11-08 실게임: 게이트 2개 명령에 1개만 지어짐).
     int reserved = 0, reservedGas = 0;
     for (auto& w : watches_) { reserved += w.type.mineralPrice(); reservedGas += w.type.gasPrice(); }
-    if (me->minerals() - reserved - reserveMinerals_ < type.mineralPrice()) { why = "minerals"; return false; }
+    // 논리적으로 불가능한 명령(게이트 없이 질럿, 파일런 없이 인구 초과)은 돈이 모이기를 기다리지 않고 아래 검사에서 바로 끝낸다
+    const bool poor = me->minerals() - reserved - reserveMinerals_ < type.mineralPrice();
+    if (poor && !endsOnFailure()) { why = "minerals"; return false; }
     if (type.gasPrice() > 0) {
         if (countAll(UnitTypes::Protoss_Assimilator) == 0 && !pendingOf(UnitTypes::Protoss_Assimilator)) {
             why = "fatal:needs gas (no assimilator)"; return false;
@@ -1877,6 +1955,8 @@ bool BuildExecutor::tryExecute(int action, std::string& why) {
         why = (countAll(UnitTypes::Protoss_Pylon) || pendingOf(UnitTypes::Protoss_Pylon)) ? "pylon not complete" : "fatal:no pylon";
         return false;
     }
+
+    if (poor) { why = "minerals"; return false; }
 
     if (!type.isBuilding()) {
         Unit producer = nullptr;

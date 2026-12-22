@@ -50,6 +50,48 @@ def test_config():
         check("빠진 파일을 모두 알리고 멈춤", ok)
 
 
+def play(env, target, seq):
+    obs = [env.reset(target)]
+    for a in seq:
+        obs.append(env.step(a))
+        if obs[-1].done:
+            break
+    return obs
+
+
+def test_failures(name):
+    """동작하지 않는 명령은 판을 끝낸다. 두 시뮬레이터에 똑같이 적용한다."""
+    def refused(obs, seq, word):
+        o = obs[-1]
+        return len(obs) == len(seq) + 1 and not o.accepted and o.done and o.end_frame is None and word in (o.error or "")
+
+    with make_env(name) as env:
+        # 논리적으로 불가능: 돈이 모이기를 기다리지 않고 바로 끝낸다
+        for what, seq, word in (("게이트 없이 질럿", [3], "Gateway"), ("파일런만 있고 게이트 없이 질럿", [0, 1, 3], "Gateway"),
+                                ("파일런 없이 게이트", [2], "no pylon"), ("파일런 없이 인구가 찬 채 일꾼", [0] * 6, "supply"),
+                                ("인구가 찬 채 질럿", [0, 0, 0, 1, 2] + [3] * 6, "supply")):
+            obs = play(env, 8, seq)
+            waited = obs[-1].frame - obs[-2].frame
+            check(f"{name}: {what} → 바로 종료", refused(obs, seq, word) and waited <= 2, f"{obs[-1].error}, {waited}프레임 뒤")
+        o = env.step(0)
+        check(f"{name}: 끝난 판은 명령을 받지 않음", not o.accepted and o.done and o.error == "episode already finished", o.error)
+        for a, word in ((99, "unknown action 99"), (9, "ended by agent")):
+            check(f"{name}: 행동 {a} → 종료", refused(play(env, 5, [0, a]), [0, a], word))
+        seq = [0, 0, 1] + [2] * 6
+        obs = play(env, 5, seq)
+        check(f"{name}: 게이트 놓을 자리가 없으면 종료", refused(obs, seq, "no powered space"), obs[-1].error)
+        env.reset(5)
+        first, waited, after = env.step(0), env.step(8, frames=900), env.step(1)
+        check(f"{name}: 행동 8 은 기다리기만 함", waited.accepted and not waited.done and waited.frame == first.frame + 901
+              and after.frame == waited.frame + 1, (first.frame, waited.frame, after.frame))
+        end, _ = run_sequence(env, 5, N5)
+        check(f"{name}: 실패한 뒤에도 다음 판은 정상", end is not None, end)
+    # 논리로 걸러지지 않는 것은 변화가 없는 시간으로 끝낸다. 한계를 줄여 정상적인 기다림(첫 파일런의 미네랄)을 멈춘 것처럼 만든다
+    with make_env(name, no_change_frames=100) as env:
+        obs = play(env, 5, [1])
+        check(f"{name}: 변화가 없으면 종료", refused(obs, [1], "no change for 100 frames") and obs[-1].frame == 100, (obs[-1].error, obs[-1].frame))
+
+
 def trace_run(path, seed):
     """새 프로세스에서 두 판. (시작 방향, 유닛 ID 를 뺀 전체 기록) 두 개를 돌려준다."""
     out = []
@@ -62,12 +104,13 @@ def trace_run(path, seed):
 
 
 def test_openbw_repeat():
-    """끝 프레임만이 아니라 모든 유닛의 기록이 같아야 한다. 어긋남은 새 프로세스의 첫 판에서 드물게 났으므로 프로세스를 여럿 띄운다."""
-    with tempfile.TemporaryDirectory() as d, ThreadPoolExecutor(4) as ex:
-        jobs = [ex.submit(trace_run, str(Path(d) / f"{k}.jsonl"), None if k < 8 else k) for k in range(12)]
+    """끝 프레임만이 아니라 모든 유닛의 기록이 같아야 한다. 어긋남은 프로세스 60개 중 하나꼴로 드물게 났으므로 프로세스를 여럿 띄운다."""
+    n = 24
+    with tempfile.TemporaryDirectory() as d, ThreadPoolExecutor(6) as ex:
+        jobs = [ex.submit(trace_run, str(Path(d) / f"{k}.jsonl"), None if k < n else k) for k in range(n + 4)]
         runs = [j.result() for j in jobs]
-    same = {r for run in runs[:8] for r in run}
-    check("새 프로세스 8개 × 2판의 유닛 기록이 모두 같음", len(same) == 1, f"{len(same)}가지")
+    same = {r for run in runs[:n] for r in run}
+    check(f"새 프로세스 {n}개 × 2판의 유닛 기록이 모두 같음", len(same) == 1, f"{len(same)}가지")
     check("시드를 바꾸면 시작 방향이 바뀜", len({run[0][0] for run in runs[7:]}) == 5)
     check("바꾼 시드도 되풀이하면 같음", all(run[0] == run[1] for run in runs[8:]))
 
@@ -102,8 +145,10 @@ if __name__ == "__main__":
     which = sys.argv[1:] or ["python", "openbw"]
     if "python" in which:
         test_config()
+        test_failures("sc1-python")
     if "openbw" in which:
         test_openbw()
+        test_failures("sc1-openbw")
         test_openbw_repeat()
     print("실패", fails)
     sys.exit(1 if fails else 0)

@@ -311,5 +311,14 @@
  ],
  "latency": 3,
  "unit_extra": 1,
- "building_extra": 71
+ "building_extra": 71,
+ "gateway_room": [
+  5,
+  5,
+  6,
+  10,
+  11,
+  11,
+  11
+ ]
 }
