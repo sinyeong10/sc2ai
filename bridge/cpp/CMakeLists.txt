@@ -7,14 +7,11 @@
 #   → build-win/Release/BuildExecutor.dll 을 bwapi.ini의 ai 항목에 적는다.
 #   다른 SDK를 쓰려면 -DBWAPI_SRC=<bwapi 저장소>/bwapi 또는 -DBWAPI_DIR=<include/, lib/BWAPI.lib 가 있는 SDK> 를 준다.
 #
-# 2차 경로: OpenBW (Linux). 서브모듈 third_party/openbw, third_party/openbw-bwapi 는 등록만 해 두었고 빌드는 아직 하지 않았다.
-#   OpenBW/bwapi 포크를 먼저 빌드·설치한 뒤
-#   cmake -S bridge/cpp -B build-openbw -DOPENBW=ON -DBWAPI_DIR=/opt/openbw   # include/, lib/ 가 있는 접두사
-#   cmake --build build-openbw
-#   → BWAPI_CONFIG_AI__AI=$PWD/build-openbw/libBuildExecutor.so BWAPILauncher
+# 2차 경로: OpenBW. 서브모듈 third_party/openbw, third_party/openbw-bwapi 를 쓴다.
+#   Windows(GCC): python -X utf8 bridge/tools/build_openbw.py  (포크와 이 모듈을 함께 빌드한다. 2026-12-22 확인)
+#   Linux: OpenBW/bwapi 포크를 먼저 설치한 뒤 (미확인)
+#     cmake -S bridge/cpp -B build-openbw/executor -DOPENBW=ON -DBWAPI_DIR=/opt/openbw   # include/, lib/ 가 있는 접두사
 #
-# 저장소 작성 환경에는 C++ 툴체인이 없어 컴파일을 확인하지 못했다. 처음 빌드할 때 오류가 나면
-# BWAPI 헤더의 함수명(README의 "확인할 API" 표)을 먼저 본다.
 cmake_minimum_required(VERSION 3.16)
 project(BuildExecutor CXX)
 
@@ -35,17 +32,28 @@ add_library(BuildExecutor SHARED
 target_include_directories(BuildExecutor PRIVATE src)
 
 if(OPENBW)
-    if(BWAPI_DIR STREQUAL "")
-        message(FATAL_ERROR "OpenBW 빌드는 -DBWAPI_DIR=<OpenBW/bwapi 설치 접두사> 가 필요하다")
+    # 설치하지 않고 빌드 폴더를 바로 쓸 때는 두 경로를 따로 준다(build_openbw.py)
+    set(BWAPI_INCLUDE_DIR "${BWAPI_DIR}/include" CACHE PATH "OpenBW/bwapi 의 include/")
+    set(BWAPI_LIB_DIR "${BWAPI_DIR}/lib" CACHE PATH "OpenBW/bwapi 의 라이브러리 폴더")
+    if(NOT EXISTS ${BWAPI_INCLUDE_DIR}/BWAPI.h)
+        message(FATAL_ERROR "OpenBW 빌드는 -DBWAPI_DIR=<OpenBW/bwapi 설치 접두사> 또는 -DBWAPI_INCLUDE_DIR, -DBWAPI_LIB_DIR 가 필요하다")
     endif()
-    target_include_directories(BuildExecutor PRIVATE ${BWAPI_DIR}/include)
+    target_include_directories(BuildExecutor PRIVATE ${BWAPI_INCLUDE_DIR})
     target_compile_definitions(BuildExecutor PRIVATE OPENBW=1)
     # OpenBW의 bwapi는 libBWAPI.so (또는 BWAPILIB) 를 제공한다. 설치 구성에 따라 이름이 다르다.
-    find_library(BWAPI_LIB NAMES BWAPI BWAPILIB bwapi PATHS ${BWAPI_DIR}/lib ${BWAPI_DIR}/lib64)
-    if(NOT BWAPI_LIB)
-        message(FATAL_ERROR "OpenBW의 BWAPI 라이브러리를 ${BWAPI_DIR}/lib 에서 찾지 못했다")
+    if(WIN32)
+        # Windows 에서는 BWAPILIB(정적)과 BWAPI(DLL 가져오기) 둘 다 필요하다
+        target_compile_definitions(BuildExecutor PRIVATE NOMINMAX)
+        target_link_directories(BuildExecutor PRIVATE ${BWAPI_LIB_DIR})
+        target_link_libraries(BuildExecutor PRIVATE BWAPILIB BWAPI ws2_32)
+        set_target_properties(BuildExecutor PROPERTIES PREFIX "")
+    else()
+        find_library(BWAPI_LIB NAMES BWAPI BWAPILIB bwapi PATHS ${BWAPI_LIB_DIR} ${BWAPI_DIR}/lib64)
+        if(NOT BWAPI_LIB)
+            message(FATAL_ERROR "OpenBW의 BWAPI 라이브러리를 ${BWAPI_LIB_DIR} 에서 찾지 못했다")
+        endif()
+        target_link_libraries(BuildExecutor PRIVATE ${BWAPI_LIB} pthread)
     endif()
-    target_link_libraries(BuildExecutor PRIVATE ${BWAPI_LIB} pthread)
     set_target_properties(BuildExecutor PROPERTIES CXX_VISIBILITY_PRESET hidden)
 else()
     if(NOT CMAKE_SIZEOF_VOID_P EQUAL 4)

@@ -15,6 +15,7 @@ const int kProtocolVersion = 1;
 const int kDefaultPort = 15800;
 const int kMaxBuildRetries = 200;      // 건설 재발행 상한 (24프레임 간격 → 약 80초 분량). 실행 보장: 프로브·자리를 바꿔 가며 끝까지
 const int kBuildConfirmFrames = 600;   // 건설 명령 뒤 건물이 생기지 않으면 다시 내리는 한계
+const int kMaxStartRolls = 64;         // 원하는 시작 자리를 찾아 다시 시작하는 상한 (2인 맵이면 평균 2번)
 const int kReissueInterval = 24;       // 재발행 최소 간격(프레임). 매 프레임 재발행하면 프로브를 순식간에 다 써 버린다
 
 const char* kActionNames[] = {"worker", "pylon", "gateway", "zealot"};
@@ -50,6 +51,44 @@ UpgradeType upgradeOf(int action) {
         default: return UpgradeTypes::None;
     }
 }
+// 유닛을 언제나 같은 순서로 본다: 시작할 때 있던 유닛은 위치 순, 그 뒤에 생긴 유닛은 생긴 순.
+// getUnits() 의 순회 순서와 OpenBW 가 시작 유닛에 매기는 ID 는 메모리 주소에 따라 달라져, 같은 명령열인데 결과가 갈렸다
+// (2026-12-22). 1.16.1 은 기존 기록과 맞게 원래 순서를 유지한다
+std::map<int, int> startRank;
+
+void rankStartUnits() {
+    startRank.clear();
+    std::vector<Unit> all;
+    for (auto u : Broodwar->getAllUnits()) all.push_back(u);
+    std::sort(all.begin(), all.end(), [](Unit a, Unit b) {
+        Position p = a->getPosition(), q = b->getPosition();
+        if (p != q) return p.x != q.x ? p.x < q.x : p.y < q.y;
+        return a->getType().getID() < b->getType().getID();
+    });
+    for (size_t i = 0; i < all.size(); ++i) startRank[all[i]->getID()] = static_cast<int>(i);
+}
+
+bool unitBefore(Unit a, Unit b) {
+#ifdef OPENBW
+    auto rank = [](Unit u) {
+        auto it = startRank.find(u->getID());
+        return it != startRank.end() ? it->second : 1000000 + u->getID();
+    };
+    return rank(a) < rank(b);
+#else
+    return a->getID() < b->getID();
+#endif
+}
+
+std::vector<Unit> ordered(const Unitset& units) {
+    std::vector<Unit> out(units.begin(), units.end());
+#ifdef OPENBW
+    std::sort(out.begin(), out.end(), unitBefore);
+#endif
+    return out;
+}
+std::vector<Unit> myUnits() { return ordered(Broodwar->self()->getUnits()); }
+
 bool knownAction(int a) { return typeOf(a) != UnitTypes::None || upgradeOf(a) != UpgradeTypes::None; }
 }  // namespace
 
@@ -67,6 +106,16 @@ BuildExecutor::~BuildExecutor() = default;
 // ------------------------------------------------------------------ 수명
 void BuildExecutor::onStart() {
     inGame_ = true;
+    // 시작 자리 고정. OpenBW 는 게임을 만들 때 시드로 자리를 섞으므로(sync.h start_game) 원하는 자리가 나올 때까지
+    // 시드를 정해진 규칙으로 바꿔 가며 다시 시작한다(restartMatch). 같은 시드면 늘 같은 게임에 닿는다.
+    // 받아 둔 reset 은 건드리지 않는다. 맞는 자리의 게임이 응답한다
+    const int wantStart = std::atoi(envOr("BUILD_EXEC_START_PLAYER", "-1").c_str());
+    wrongStart_ = startFailed_ = false;
+    if (wantStart >= 0 && Broodwar->self()->getID() != wantStart) {
+        if (++sh_.startRolls <= kMaxStartRolls) { wrongStart_ = true; return; }
+        startFailed_ = true;
+    }
+    sh_.startRolls = 0;
     endFrame_ = -1;
     zealotsCompleted_ = 0;
     cyberCores_ = 0;
@@ -118,22 +167,23 @@ void BuildExecutor::onStart() {
 
     Broodwar->enableFlag(Flag::UserInput);  // 디버그용 수동 조작 허용. 학습 중에는 손대지 않는다
     setupSpeed();
-#ifdef OPENBW
-    // OpenBW 포크 전용. 같은 시드 + 같은 명령열 = 같은 결과를 노린다. 원본 1.16.1은 bwapi.ini의 seed_override로 고정한다.
-    if (seed_ >= 0) Broodwar->setRandomSeed(static_cast<unsigned>(seed_));
-#endif
 
-    for (auto u : Broodwar->self()->getUnits())
+    for (auto u : myUnits())
         if (u->getType().isResourceDepot()) mainNexus_ = u;
     if (Broodwar->enemy()) enemyStart_ = Broodwar->enemy()->getStartLocation();
     if (enemyStart_ == TilePositions::Unknown || enemyStart_ == TilePositions::None) {
         // 적 위치를 모르면 맵 중앙을 향한다
         enemyStart_ = TilePosition(Broodwar->mapWidth() / 2, Broodwar->mapHeight() / 2);
     }
+    rankStartUnits();
     assignMinerals();
+    openTrace();
 
     // 이전 에피소드가 reset을 기다리다 재시작된 경우: 첫 프레임 관측을 돌려준다
-    if (pending_.active && pending_.type == "reset") {
+    if (pending_.active && pending_.type == "reset" && startFailed_) {
+        sendError(pending_.id, "start player " + std::to_string(wantStart) + " not available on this map", true);
+        pending_ = Pending();
+    } else if (pending_.active && pending_.type == "reset") {
         lastId_ = pending_.id;
         lastReply_ = obsJson(pending_.id, true, false, -1, "");
         reply(lastReply_);
@@ -144,6 +194,62 @@ void BuildExecutor::onStart() {
 
 void BuildExecutor::onEnd(bool) {
     inGame_ = false;
+    if (trace_.is_open()) trace_.close();
+}
+
+void BuildExecutor::restartMatch() {
+#ifdef OPENBW
+    // OpenBW: restartGame()이 동작하지 않는다(BUGS.txt). 게임을 떠나면 BWAPILauncher가
+    // auto_restart != OFF 일 때 같은 설정으로 다음 게임을 만든다(MPQ는 다시 읽지 않음).
+    // 자리와 시작 유닛의 방향은 게임을 만들 때 정해지므로 시드는 그 전에 넘긴다. 엔진은 원래 시계로 시드를 정한다.
+    // build_openbw.py 가 sync.h 사본에 이 환경 변수를 읽는 줄을 넣어 둔다. 원본 1.16.1은 bwapi.ini의 seed_override로 고정한다.
+    std::string seed;
+    if (sh_.resetPending && sh_.resetSeed >= 0)
+        seed = std::to_string(static_cast<unsigned>(sh_.resetSeed) + 0x9E3779B9u * static_cast<unsigned>(sh_.startRolls));
+#ifdef _WIN32
+    _putenv_s("OPENBW_GAME_SEED", seed.c_str());
+#else
+    setenv("OPENBW_GAME_SEED", seed.c_str(), 1);
+#endif
+    Broodwar->leaveGame();
+#else
+    Broodwar->restartGame();  // 싱글 플레이어에서만 동작. onEnd → onStart 순으로 다시 들어온다
+#endif
+}
+
+void BuildExecutor::openTrace() {
+    traceLast_.clear();
+    std::string path = envOr("BUILD_EXEC_TRACE", "");
+    if (path.empty() || !mainNexus_) return;
+    trace_.open(path, std::ios::trunc);
+    mj::Writer w;
+    std::vector<int> facing;  // 시작 일꾼이 바라보는 방향(도). 엔진이 게임을 만들 때 시드로 정한다
+    for (auto u : myUnits()) if (u->getType().isWorker()) facing.push_back(static_cast<int>(u->getAngle() * 57.2958));
+    w.key("seed").value(envOr("OPENBW_GAME_SEED", "")).key("facing").intArray(facing);
+    w.key("nexus_tile").intArray({mainNexus_->getTilePosition().x, mainNexus_->getTilePosition().y});
+    w.key("enemy_tile").intArray({enemyStart_.x, enemyStart_.y});
+    w.key("nexus").intArray({mainNexus_->getPosition().x, mainNexus_->getPosition().y});
+    trace_ << w.str() << '\n';
+    for (size_t i = 0; i < patches_.size(); ++i) {
+        mj::Writer p;
+        p.key("patch").value(static_cast<int>(i)).key("id").value(patches_[i]->getID())
+         .key("x").value(patches_[i]->getPosition().x).key("y").value(patches_[i]->getPosition().y);
+        trace_ << p.str() << '\n';
+    }
+}
+
+// 한 줄 = [프레임, 유닛 ID, 유형, 완성, 명령, 대상 ID, 미네랄 운반, x, y]. 앞의 여섯 가지(유형~운반) 중 바뀐 것이 있을 때만 적는다
+void BuildExecutor::traceFrame() {
+    for (auto u : myUnits()) {
+        Unit t = u->getOrderTarget();
+        std::vector<int> now{u->getType().getID(), u->isCompleted(), u->getOrder().getID(), t ? t->getID() : -1, u->isCarryingMinerals()};
+        auto it = traceLast_.find(u->getID());
+        if (it != traceLast_.end() && it->second == now) continue;
+        traceLast_[u->getID()] = now;
+        trace_ << '[' << Broodwar->getFrameCount() << ',' << u->getID();
+        for (int v : now) trace_ << ',' << v;
+        trace_ << ',' << u->getPosition().x << ',' << u->getPosition().y << "]\n";
+    }
 }
 
 void BuildExecutor::setupSpeed() {
@@ -156,6 +262,7 @@ void BuildExecutor::setupSpeed() {
 // ------------------------------------------------------------------ 매 프레임
 void BuildExecutor::onFrame() {
     if (!inGame_) return;
+    if (wrongStart_) { inGame_ = false; restartMatch(); return; }
     if (server_.takeDisconnectEvent() && pending_.active) {
         pending_ = Pending();  // 상대가 끊겼다. 대기 명령 취소
     }
@@ -163,7 +270,13 @@ void BuildExecutor::onFrame() {
 
     // 프레임 블로킹: 에피소드 중 명령이 없으면 다음 메시지가 올 때까지 이 프레임에서 멈춘다.
     // AI의 생각 시간·네트워크 지연이 게임 시간에 섞이지 않는다. 끊기면 풀린다.
-    while (!live_ && episodeActive_ && !pending_.active && endFrame_ < 0 && server_.connected() && !wantRestart_) {
+#ifdef OPENBW
+    // 창도 사람도 없으므로 에피소드 밖에서도(접속 전, 종료 뒤) 멈춰 기다린다. 안 그러면 노는 동안 코어 하나를 다 쓴다
+    auto idle = [&] { return !live_ && !pending_.active && !wantRestart_; };
+#else
+    auto idle = [&] { return !live_ && episodeActive_ && !pending_.active && endFrame_ < 0 && server_.connected() && !wantRestart_; };
+#endif
+    while (idle()) {
         std::string line;
         if (server_.waitLine(line, blockTimeoutMs_)) handleMessage(line);
         if (server_.takeDisconnectEvent()) { pending_ = Pending(); episodeActive_ = false; }
@@ -171,16 +284,11 @@ void BuildExecutor::onFrame() {
 
     if (wantRestart_) {
         wantRestart_ = false;
-#ifdef OPENBW
-        // OpenBW: restartGame()이 동작하지 않는다(BUGS.txt). 게임을 떠나면 BWAPILauncher가
-        // auto_restart != OFF 일 때 같은 설정으로 다음 게임을 만든다(MPQ는 다시 읽지 않음).
-        Broodwar->leaveGame();
-#else
-        Broodwar->restartGame();  // 싱글 플레이어에서만 동작. onEnd → onStart 순으로 다시 들어온다
-#endif
+        restartMatch();
         return;
     }
 
+    if (trace_.is_open()) traceFrame();
     checkBuildWatches();
     autoMine();
     if (live_) {
@@ -195,7 +303,7 @@ void BuildExecutor::onFrame() {
         }
     }
     // 업그레이드 중인 건물(포지) 위에 '업그레이드 L레벨 남은초'와 작은 막대
-    for (auto u : Broodwar->self()->getUnits()) {
+    for (auto u : myUnits()) {
         if (!u->isUpgrading()) continue;
         UpgradeType up = u->getUpgrade();
         int lvl = Broodwar->self()->getUpgradeLevel(up) + 1;
@@ -209,7 +317,7 @@ void BuildExecutor::onFrame() {
     {
         // 우측 하단: 진행 중인 업그레이드마다 막대 하나 (진행률 막대 위로 쌓는다)
         int yy = 262;
-        for (auto u : Broodwar->self()->getUnits()) {
+        for (auto u : myUnits()) {
             if (!u->isUpgrading()) continue;
             UpgradeType up = u->getUpgrade();
             int lvl = Broodwar->self()->getUpgradeLevel(up) + 1;
@@ -325,6 +433,7 @@ void BuildExecutor::onUnitComplete(Unit unit) {
         if (target_ > 0 && zealotsCompleted_ >= target_ && endFrame_ < 0) {
             endFrame_ = Broodwar->getFrameCount();
             logObservation(9, endFrame_);
+            if (trace_.is_open()) { traceFrame(); trace_.flush(); }
             Broodwar->printf("target %d reached at frame %d", target_, endFrame_);
             if (pending_.active && pending_.type == "step") {
                 if (pending_.awaitingEnd) finishPending(true, "");
@@ -339,7 +448,7 @@ void BuildExecutor::onUnitComplete(Unit unit) {
     } else if (t == UnitTypes::Protoss_Assimilator) {
         // 가스 일꾼 3기: 가장 가까운 미네랄 일꾼(건설 중·가스 중 제외). 이후 A1·A2 는 가스 일꾼을 건드리지 않는다
         std::vector<Unit> cands;
-        for (auto u : Broodwar->self()->getUnits())
+        for (auto u : myUnits())
             if (u->getType().isWorker() && u->isCompleted() && !isBuilder(u) && !u->isGatheringGas() && !u->isConstructing())
                 cands.push_back(u);
         std::sort(cands.begin(), cands.end(), [&](Unit a, Unit b) { return a->getDistance(unit) < b->getDistance(unit); });
@@ -438,12 +547,18 @@ void BuildExecutor::handleMessage(const std::string& line) {
         pending_.id = id;
         pending_.type = "reset";
         episodeActive_ = false;
-        if (Broodwar->getFrameCount() > 0 || !commandLog_.empty() || endFrame_ >= 0) {
+#ifdef OPENBW
+        const bool needRestart = true;  // 시드는 게임을 만들 때만 먹으므로 첫 판도 새로 만든다. 모든 판이 같은 길을 지난다
+#else
+        const bool needRestart = Broodwar->getFrameCount() > 0 || !commandLog_.empty() || endFrame_ >= 0;
+#endif
+        if (needRestart) {
             // 게임 재시작. BWAPI가 이 객체를 지우고 새로 만들므로 응답에 필요한 값은 공유 상태에 둔다
             sh_.resetPending = true;
             sh_.resetId = id;
             sh_.resetTarget = target_;
             sh_.resetSeed = seed_;
+            sh_.startRolls = 0;
             wantRestart_ = true;  // 다음 onStart에서 응답
         } else {
             lastId_ = id;
@@ -517,7 +632,7 @@ void BuildExecutor::handleMessage(const std::string& line) {
         Position target = Positions::Invalid;
         if (op == "attack") {
             target = attackTarget(&kind);
-            for (auto u : Broodwar->self()->getUnits()) {
+            for (auto u : myUnits()) {
                 if (!u->isCompleted() || u->getType().isWorker() || u->getType().isBuilding()) continue;
                 if (u->canAttackMove()) { u->attack(target); ++sent; }
                 // 하이템플러는 무기가 없어 공격 이동이 안 된다(BWAPI canAttackMove). 같은 곳으로 이동시켜 병력과 같이 간다 (사용자 2026-11-08 밤).
@@ -546,15 +661,15 @@ void BuildExecutor::handleMessage(const std::string& line) {
             reserveGas_ = keepG;
             result = ok ? "spent" : ("refused: " + why);
         } else if (op == "cancel_building") {
-            for (auto u : Broodwar->self()->getUnits())
+            for (auto u : myUnits())
                 if (u->getType().isBuilding() && !u->isCompleted() && (ut.empty() || std::string(u->getType().c_str()) == ut)) { u->cancelConstruction(); result = std::string("cancelled ") + u->getType().c_str(); break; }
         } else if (op == "attack_own") {
             Unit target = nullptr;
-            for (auto u : Broodwar->self()->getUnits())
+            for (auto u : myUnits())
                 if (u->getType().isBuilding() && u->isCompleted() && std::string(u->getType().c_str()) == ut && u != mainNexus_) { target = u; break; }
             int n = m["attackers"].asInt(4), sent = 0;
             if (target)
-                for (auto u : Broodwar->self()->getUnits())
+                for (auto u : myUnits())
                     if (sent < n && !u->getType().isBuilding() && !u->getType().isWorker() && u->isCompleted()) { u->attack(target); ++sent; }
             result = target ? ("attacking with " + std::to_string(sent)) : "no target";
         }
@@ -573,7 +688,7 @@ void BuildExecutor::handleMessage(const std::string& line) {
         } else if (op == "off") {
             rallyMode_ = 2;
             rallyNow_ = Positions::Invalid;
-            for (auto u : Broodwar->self()->getUnits())
+            for (auto u : myUnits())
                 if (u->getType() == UnitTypes::Protoss_Gateway && u->isCompleted()) u->setRallyPoint(u);
         }
         lastRallyFrame_ = -1000;  // 다음 프레임에 바로 반영
@@ -584,7 +699,7 @@ void BuildExecutor::handleMessage(const std::string& line) {
     } else if (type == "rebalance") {
         // 가장 최근 완성된 멀티 넥서스로 본진 초과 일꾼을 옮긴다 (사람이 직접 지은 멀티도 됨)
         Unit depot = nullptr;
-        for (auto u : Broodwar->self()->getUnits())
+        for (auto u : myUnits())
             if (u->getType() == UnitTypes::Protoss_Nexus && u->isCompleted() && u != mainNexus_ && (!depot || u->getID() > depot->getID())) depot = u;
         if (depot) rebalanceWorkers(depot);
         mj::Writer w;
@@ -753,7 +868,7 @@ std::string BuildExecutor::buildingsJson() const {
     for (auto& e : list) {
         std::vector<int> building, pending;
         int ready = 0;
-        for (auto u : Broodwar->self()->getUnits())
+        for (auto u : myUnits())
             if (u->getType() == e.t) { if (u->isCompleted()) ++ready; else building.push_back(u->getRemainingBuildTime()); }
         for (auto& w : watches_) if (w.type == e.t) pending.push_back(frame - w.issuedFrame);
         mj::Writer w;
@@ -761,7 +876,7 @@ std::string BuildExecutor::buildingsJson() const {
         if (e.t == UnitTypes::Protoss_Assimilator) {
             // 완성 어시밀레이터마다 남은 가스. 0 이면 바닥나 한 번에 2씩(보통 8) 나온다 (2026-11-08 밤: 본진 가스가 바닥나 채취율 0.21 → 0.05)
             std::vector<int> left;
-            for (auto u : Broodwar->self()->getUnits()) if (u->getType() == e.t && u->isCompleted()) left.push_back(u->getResources());
+            for (auto u : myUnits()) if (u->getType() == e.t && u->isCompleted()) left.push_back(u->getResources());
             w.key("left").intArray(left);
         }
         out += std::string(first ? "" : ",") + "\"" + e.key + "\":" + w.str();
@@ -779,7 +894,7 @@ std::string BuildExecutor::upgradesJson() const {
     bool first = true;
     for (auto& e : list) {
         int remaining = 0;
-        for (auto u : me->getUnits()) if (u->isUpgrading() && u->getUpgrade() == e.u) remaining = u->getRemainingUpgradeTime();
+        for (auto u : myUnits()) if (u->isUpgrading() && u->getUpgrade() == e.u) remaining = u->getRemainingUpgradeTime();
         mj::Writer w;
         w.key("level").value(me->getUpgradeLevel(e.u)).key("max").value(me->getMaxUpgradeLevel(e.u))
          .key("upgrading").value(me->isUpgrading(e.u)).key("remaining").value(remaining);
@@ -797,7 +912,7 @@ std::string BuildExecutor::snapshotJson(int id) {
     for (auto& w : watches_) { reservedM += w.type.mineralPrice(); reservedG += w.type.gasPrice(); }
     // 일꾼 분류
     int wTotal = 0, wMin = 0, wGas = 0, wBuild = 0, wIdle = 0;
-    for (auto u : me->getUnits()) {
+    for (auto u : myUnits()) {
         if (!u->getType().isWorker() || !u->isCompleted()) continue;
         ++wTotal;
         if (isBuilder(u) || u->isConstructing()) ++wBuild;
@@ -825,7 +940,7 @@ std::string BuildExecutor::snapshotJson(int id) {
     const char* names[] = {"zealot", "dragoon", "high_templar", "dark_templar", "probe"};
     UnitType types[] = {UnitTypes::Protoss_Zealot, UnitTypes::Protoss_Dragoon, UnitTypes::Protoss_High_Templar, UnitTypes::Protoss_Dark_Templar, UnitTypes::Protoss_Probe};
     for (int k = 0; k < 5; ++k) { done[names[k]] = 0; prod[names[k]] = 0; }
-    for (auto u : me->getUnits()) {
+    for (auto u : myUnits()) {
         for (int k = 0; k < 5; ++k) if (u->getType() == types[k] && u->isCompleted()) ++done[names[k]];
         if (u->getType() == UnitTypes::Protoss_Gateway && u->isCompleted() && u->isPowered()) {
             int q = static_cast<int>(u->getTrainingQueue().size());
@@ -846,7 +961,7 @@ std::string BuildExecutor::snapshotJson(int id) {
     if (Broodwar->enemy()) {
         for (auto e : Broodwar->enemy()->getUnits()) {
             if (!e->exists() || e->getType().isBuilding()) continue;
-            for (auto b : me->getUnits())
+            for (auto b : myUnits())
                 if (b->getType().isBuilding() && e->getDistance(b) < 800) { ++enemiesNear; break; }
         }
     }
@@ -917,7 +1032,7 @@ Position BuildExecutor::rallyAuto() const {
     };
     Unit natural = nullptr;
     int natD = 1 << 30;
-    for (auto u : Broodwar->self()->getUnits()) {
+    for (auto u : myUnits()) {
         if (!u->getType().isResourceDepot() || u == mainNexus_) continue;
         int d = nearest(u->getTilePosition(), nullptr);
         if (d < natD) { natD = d; natural = u; }
@@ -955,7 +1070,7 @@ void BuildExecutor::updateRally() {
     Position p = rallyMode_ == 1 ? rallyManual_ : rallyAuto();
     rallyNow_ = p;
     if (!p.isValid()) return;
-    for (auto u : Broodwar->self()->getUnits()) {
+    for (auto u : myUnits()) {
         if (u->getType() != UnitTypes::Protoss_Gateway || !u->isCompleted()) continue;
         Position cur = u->getRallyPosition();
         if (u->getRallyUnit() || !cur.isValid() || cur.getApproxDistance(p) > 32) u->setRallyPoint(p);
@@ -1002,12 +1117,12 @@ Position BuildExecutor::attackTarget(std::string* kind) const {
 void BuildExecutor::rebalanceBases() {
     Player me = Broodwar->self();
     // 가스 보충
-    for (auto a : me->getUnits()) {
+    for (auto a : myUnits()) {
         if (a->getType() != UnitTypes::Protoss_Assimilator || !a->isCompleted()) continue;
         int gasWorkers = 0;
-        for (auto u : me->getUnits()) if (u->getType().isWorker() && (u->isGatheringGas() || u->isCarryingGas()) && u->getDistance(a) < 400) ++gasWorkers;
+        for (auto u : myUnits()) if (u->getType().isWorker() && (u->isGatheringGas() || u->isCarryingGas()) && u->getDistance(a) < 400) ++gasWorkers;
         std::vector<Unit> cands;
-        for (auto u : me->getUnits())
+        for (auto u : myUnits())
             if (u->getType().isWorker() && u->isCompleted() && !isBuilder(u) && !u->isConstructing() && !u->isGatheringGas() && !u->isCarryingGas()
                 && !u->isCarryingMinerals() && u->getDistance(a) < 600) cands.push_back(u);
         std::sort(cands.begin(), cands.end(), [&](Unit x, Unit y) { return x->getDistance(a) < y->getDistance(a); });
@@ -1055,7 +1170,7 @@ std::string BuildExecutor::techJson() const {
     for (auto& e : list) {
         std::vector<int> building, pending;
         int ready = 0;
-        for (auto u : Broodwar->self()->getUnits())
+        for (auto u : myUnits())
             if (u->getType() == e.t) { if (u->isCompleted()) ++ready; else building.push_back(u->getRemainingBuildTime()); }
         for (auto& w : watches_) if (w.type == e.t) pending.push_back(frame - w.issuedFrame);
         mj::Writer w;
@@ -1099,12 +1214,12 @@ std::string BuildExecutor::obsJson(int id, bool accepted, bool done, int endFram
     if (endFrame >= 0) w.key("end_frame").value(endFrame); else w.key("end_frame").null();
     if (error.empty()) w.key("error").null(); else w.key("error").value(error);
     int zIssued = 0;
-    for (auto u : Broodwar->self()->getUnits())
+    for (auto u : myUnits())
         if (u->getType() == UnitTypes::Protoss_Gateway) zIssued += static_cast<int>(u->getTrainingQueue().size());
     // 스냅샷: 현재 상태에서 계획을 세울 수 있게 짓는 중인 건물의 남은 시간, 큐 상태를 싣는다
     std::vector<int> pylonsBuilding, gatesBuilding, gateQueue, gateRemaining;
     int nexusQueue = 0, nexusRemaining = 0, gas = 0, zealotsQueued = 0;
-    for (auto u : Broodwar->self()->getUnits()) {
+    for (auto u : myUnits()) {
         UnitType t = u->getType();
         if (t == UnitTypes::Protoss_Pylon && !u->isCompleted()) pylonsBuilding.push_back(u->getRemainingBuildTime());
         else if (t == UnitTypes::Protoss_Gateway) {
@@ -1136,6 +1251,9 @@ std::string BuildExecutor::obsJson(int id, bool accepted, bool done, int endFram
       .key("zealots_in_production").value(zIssued)
       .key("prefix").intArray(commandLog_)
       .key("live").value(live_)
+      .key("map").value(Broodwar->mapFileName())
+      .key("start_player").value(Broodwar->self()->getID())
+      .key("start_tile").intArray({Broodwar->self()->getStartLocation().x, Broodwar->self()->getStartLocation().y})
       .key("zealots_completed").value(zealotsCompleted_)
       .key("gas").value(gas)
       .key("nexus_queue").value(nexusQueue).key("nexus_remaining").value(nexusRemaining)
@@ -1171,13 +1289,13 @@ void BuildExecutor::assignMinerals() {
         if (g->getDistance(base) < 400) geysers_.push_back(g);
     std::sort(patches_.begin(), patches_.end(), [&](Unit a, Unit b) {
         int da = a->getDistance(base), db = b->getDistance(base);
-        return da != db ? da < db : a->getID() < b->getID();
+        return da != db ? da < db : unitBefore(a, b);
     });
     if (patches_.empty()) return;
     std::vector<Unit> workers;
-    for (auto u : Broodwar->self()->getUnits())
+    for (auto u : myUnits())
         if (u->getType().isWorker()) workers.push_back(u);
-    std::sort(workers.begin(), workers.end(), [](Unit a, Unit b) { return a->getID() < b->getID(); });
+    std::sort(workers.begin(), workers.end(), unitBefore);
     for (size_t i = 0; i < workers.size(); ++i) {
         Unit p = patches_[i % patches_.size()];
         workerPatch_[workers[i]->getID()] = p;
@@ -1186,7 +1304,7 @@ void BuildExecutor::assignMinerals() {
 }
 
 void BuildExecutor::autoMine() {
-    for (auto u : Broodwar->self()->getUnits()) {
+    for (auto u : myUnits()) {
         if (!u->getType().isWorker() || !u->isCompleted()) continue;
         if (isBuilder(u)) continue;  // 건설 가는 일꾼은 건드리지 않는다
         if (u->isGatheringGas() || u->isCarryingGas()) { workerPatch_.erase(u->getID()); continue; }  // 가스 일꾼: 미네랄 배정을 지운다
@@ -1216,15 +1334,15 @@ Unit BuildExecutor::minedPatch(Unit u) const {
 
 std::vector<BuildExecutor::BaseLoad> BuildExecutor::baseLoads(bool completedOnly) const {
     std::vector<BaseLoad> out;
-    for (auto d : Broodwar->self()->getUnits()) {
+    for (auto d : myUnits()) {
         if (!d->getType().isResourceDepot() || (completedOnly && !d->isCompleted())) continue;
         BaseLoad b;
         b.depot = d;
-        for (auto m : Broodwar->getMinerals())
+        for (auto m : ordered(Broodwar->getMinerals()))
             if (m->exists() && m->getResources() > 0 && m->getDistance(d) < 320) { ++b.patches; b.patchUnits.push_back(m); }
         out.push_back(b);
     }
-    for (auto u : Broodwar->self()->getUnits()) {
+    for (auto u : myUnits()) {
         Unit p = minedPatch(u);
         if (!p) continue;
         BaseLoad* best = nullptr;
@@ -1264,13 +1382,13 @@ Unit BuildExecutor::choosePatch(Unit u) const {
 
 int BuildExecutor::countCompleted(UnitType t) const {
     int n = 0;
-    for (auto u : Broodwar->self()->getUnits()) if (u->getType() == t && u->isCompleted()) ++n;
+    for (auto u : myUnits()) if (u->getType() == t && u->isCompleted()) ++n;
     return n;
 }
 
 int BuildExecutor::countAll(UnitType t) const {
     int n = 0;
-    for (auto u : Broodwar->self()->getUnits()) if (u->getType() == t) ++n;
+    for (auto u : myUnits()) if (u->getType() == t) ++n;
     return n;
 }
 
@@ -1278,7 +1396,7 @@ int BuildExecutor::countAll(UnitType t) const {
 // 예전엔 실행기가 낸 명령을 누적(issuedSupply_)했는데 유닛이 죽어도 줄지 않아 인구가 남는데도 "불가"를 냈다(2026-11-08).
 int BuildExecutor::queuedSupply() const {
     int s = 0;
-    for (auto u : Broodwar->self()->getUnits()) {
+    for (auto u : myUnits()) {
         auto q = u->getTrainingQueue();
         for (size_t i = 1; i < q.size(); ++i) s += q[i].supplyRequired();
     }
@@ -1286,7 +1404,21 @@ int BuildExecutor::queuedSupply() const {
 }
 
 int BuildExecutor::supplyInUse() const {
+#ifdef OPENBW
+    // 유닛과 큐를 직접 센다. 앞 유닛이 막 완성된 프레임에는 큐의 다음 유닛이 아직 생산을 시작하지 않아 supplyUsed() 에도
+    // queuedSupply() 에도 없다. 그 한 프레임에 받은 질럿은 게임이 버려 에피소드가 끝나지 않았다 (2026-12-22).
+    // 1.16.1 에도 있을 수 있는 틈이지만 확인하지 못해 그대로 둔다
+    int s = 0;
+    for (auto u : myUnits()) {
+        s += u->getType().supplyRequired();
+        auto q = u->getTrainingQueue();
+        Unit now = u->getBuildUnit();
+        for (size_t i = now && !now->isCompleted() ? 1 : 0; i < q.size(); ++i) s += q[i].supplyRequired();
+    }
+    return s;
+#else
     return Broodwar->self()->supplyUsed() + queuedSupply();
+#endif
 }
 
 bool BuildExecutor::canAffordSupply(UnitType t) const {
@@ -1297,14 +1429,14 @@ Unit BuildExecutor::pickBuilder(TilePosition near, const std::vector<int>* exclu
     Unit best = nullptr;
     int bestD = 1 << 30;
     Position target(near);
-    for (auto u : Broodwar->self()->getUnits()) {
+    for (auto u : myUnits()) {
         if (!u->getType().isWorker() || !u->isCompleted()) continue;
         if (exclude && std::find(exclude->begin(), exclude->end(), u->getID()) != exclude->end()) continue;  // 전에 실패한 프로브
         if (u->isCarryingMinerals() || u->isConstructing()) continue;
         if (u->isGatheringGas() || u->isCarryingGas()) continue;  // 가스 일꾼(사람이 붙인 것)은 건설에 쓰지 않는다
         if (isBuilder(u)) continue;  // 다른 건설 명령을 수행하러 가는 중. 다시 고르면 그 명령이 취소된다
         int d = u->getDistance(target);
-        if (d < bestD) { bestD = d; best = u; }
+        if (d < bestD || (d == bestD && unitBefore(u, best))) { bestD = d; best = u; }
     }
     return best;
 }
@@ -1373,7 +1505,7 @@ void BuildExecutor::rebalanceWorkers(Unit depot) {
     int mainPatches = 0;
     for (auto m : patches_) if (m->getInitialPosition().getDistance(mainNexus_->getPosition()) < 320) ++mainPatches;
     std::vector<Unit> mainWorkers;
-    for (auto u : Broodwar->self()->getUnits())
+    for (auto u : myUnits())
         if (u->getType().isWorker() && u->isCompleted() && !isBuilder(u) && !u->isGatheringGas() && !u->isCarryingGas()
             && u->getDistance(mainNexus_) < 400) mainWorkers.push_back(u);
     std::stable_sort(mainWorkers.begin(), mainWorkers.end(), [](Unit a, Unit b) { return !a->isCarryingMinerals() && b->isCarryingMinerals(); });
@@ -1392,7 +1524,7 @@ void BuildExecutor::rebalanceWorkers(Unit depot) {
 // 덩이·간헐천까지 거리 합이 가장 작은 타일. (BWEM 없이 단순 규칙. 결정론: 같은 맵이면 같은 자리)
 TilePosition BuildExecutor::findExpansion() const {
     int depots = 0;
-    for (auto u : Broodwar->self()->getUnits()) if (u->getType().isResourceDepot()) ++depots;
+    for (auto u : myUnits()) if (u->getType().isResourceDepot()) ++depots;
     for (auto& w : watches_) if (w.type.isResourceDepot()) ++depots;
     if (expansionCacheDepots_ == depots && expansionCache_.isValid()) return expansionCache_;
     expansionCache_ = computeExpansion();
@@ -1439,7 +1571,7 @@ TilePosition BuildExecutor::computeExpansion() const {
     Position base = mainNexus_->getPosition();
     // 이미 넥서스가 있는 곳(자기 것)은 제외
     std::vector<Position> ownDepots;
-    for (auto u : Broodwar->self()->getUnits()) if (u->getType().isResourceDepot()) ownDepots.push_back(u->getPosition());
+    for (auto u : myUnits()) if (u->getType().isResourceDepot()) ownDepots.push_back(u->getPosition());
     // 명령은 냈지만 아직 놓이지 않은 넥서스 자리도 '있는 것'으로 친다 (n 을 연달아 치면 같은 자리를 두 번 고르지 않게)
     for (auto& w : watches_) if (w.type.isResourceDepot() && w.tile.isValid()) ownDepots.push_back(Position(w.tile.x * 32 + 64, w.tile.y * 32 + 48));
     // 미네랄 무리 만들기 (덩이 간 거리 200px 이내 연결)
@@ -1634,7 +1766,7 @@ Unit BuildExecutor::pickGateway(bool* waiting) const {
     Unit best = nullptr;
     int bestStart = 1 << 30;
     bool bestDone = false;
-    for (auto u : Broodwar->self()->getUnits()) {
+    for (auto u : myUnits()) {
         if (u->getType() != UnitTypes::Protoss_Gateway) continue;
         if (u->isCompleted() && !u->isPowered()) continue;  // 파일런이 부서져 전력이 끊긴 게이트는 생산 불가 (train → Unit_Busy)
         int start;
@@ -1643,7 +1775,7 @@ Unit BuildExecutor::pickGateway(bool* waiting) const {
             int q = static_cast<int>(u->getTrainingQueue().size());
             start = q == 0 ? 0 : u->getRemainingTrainTime() + (q - 1) * 600;
         }
-        if (start < bestStart || (start == bestStart && u->isCompleted() && !bestDone)) { bestStart = start; best = u; bestDone = u->isCompleted(); }
+        if (start < bestStart || (start == bestStart && (u->isCompleted() != bestDone ? u->isCompleted() : unitBefore(u, best)))) { bestStart = start; best = u; bestDone = u->isCompleted(); }
     }
     if (best && !bestDone) { if (waiting) *waiting = true; return nullptr; }
     if (waiting) *waiting = false;
@@ -1687,7 +1819,7 @@ bool BuildExecutor::tryUpgrade(UpgradeType up, std::string& why) {
         if (me->gas() - reservedGas - reserveGas_ < up.gasPrice(next)) { why = "gas"; return false; }
     }
     Unit forge = nullptr;
-    for (auto u : me->getUnits())
+    for (auto u : myUnits())
         if (u->getType() == where && u->isCompleted() && u->isPowered() && !u->isUpgrading() && !u->isResearching()) { forge = u; break; }
     if (!forge) {
         bool coming = countAll(where) > countCompleted(where) || pendingOf(where);
@@ -1754,7 +1886,7 @@ bool BuildExecutor::tryExecute(int action, std::string& why) {
             std::vector<BaseLoad> loads = baseLoads(true);
             auto tierOf = [&](Unit d) { for (auto& b : loads) if (b.depot == d) return b.patches > 0 ? loadTier(b) : 3; return 3; };
             int bestQ = 1 << 30, bestT = 9;
-            for (auto u : me->getUnits()) {
+            for (auto u : myUnits()) {
                 if (u->getType() != UnitTypes::Protoss_Nexus || !u->isCompleted()) continue;
                 int q = static_cast<int>(u->getTrainingQueue().size()), tr = tierOf(u);
                 if (q < bestQ || (q == bestQ && tr < bestT)) { bestQ = q; bestT = tr; producer = u; }
@@ -1766,13 +1898,16 @@ bool BuildExecutor::tryExecute(int action, std::string& why) {
             producer = pickGateway(&waitGate);
             if (!producer) {
                 bool unpowered = false;
-                for (auto u : me->getUnits()) if (u->getType() == UnitTypes::Protoss_Gateway && u->isCompleted() && !u->isPowered()) unpowered = true;
+                for (auto u : myUnits()) if (u->getType() == UnitTypes::Protoss_Gateway && u->isCompleted() && !u->isPowered()) unpowered = true;
                 int pylonsComing = countAll(UnitTypes::Protoss_Pylon) - countCompleted(UnitTypes::Protoss_Pylon);
                 for (auto& w : watches_) if (w.type == UnitTypes::Protoss_Pylon) ++pylonsComing;
                 if (!waitGate && unpowered && pylonsComing == 0) { why = "fatal:gateway unpowered (need pylon)"; return false; }
                 why = (waitGate || countAll(UnitTypes::Protoss_Gateway)) ? "gateway not complete" : "fatal:no gateway";
                 return false;
             }
+            // 큐(5칸)가 차 있으면 기다린다. OpenBW 의 train() 은 찬 큐에도 true 를 돌려주고 게임이 명령을 버려,
+            // 질럿 하나가 사라지고 에피소드가 끝나지 않았다 (2026-12-22)
+            if (producer->getTrainingQueue().size() >= 5) { why = "gateway queue full"; return false; }
         }
         if (!producer->train(type)) { why = "train refused: " + std::string(Broodwar->getLastError().c_str()); ++pending_.retries; return false; }
         issuedSupply_ += type.supplyRequired();
@@ -1805,7 +1940,7 @@ bool BuildExecutor::tryExecute(int action, std::string& why) {
         anchor = target->getTilePosition();
     } else {
         Unit pylon = nullptr;
-        for (auto u : me->getUnits()) if (u->getType() == UnitTypes::Protoss_Pylon && u->isCompleted()) { pylon = u; break; }
+        for (auto u : myUnits()) if (u->getType() == UnitTypes::Protoss_Pylon && u->isCompleted()) { pylon = u; break; }
         if (!pylon) { why = "pylon not complete"; return false; }
         anchor = pylon->getTilePosition();
     }
@@ -1897,7 +2032,7 @@ bool BuildExecutor::issueBuild(UnitType type, TilePosition anchor, Unit& builder
         // 기준점 후보: 요청된 앵커, 그리고 모든 완성 파일런(앵커에서 가까운 순). 엄격(2칸 통로) → 완화(1칸) → 무검사
         std::vector<TilePosition> anchors{anchor};
         std::vector<Unit> pylons;
-        for (auto u : Broodwar->self()->getUnits()) if (u->getType() == UnitTypes::Protoss_Pylon && u->isCompleted()) pylons.push_back(u);
+        for (auto u : myUnits()) if (u->getType() == UnitTypes::Protoss_Pylon && u->isCompleted()) pylons.push_back(u);
         std::sort(pylons.begin(), pylons.end(), [&](Unit a, Unit b) { return a->getDistance(Position(anchor)) < b->getDistance(Position(anchor)); });
         for (auto u : pylons) anchors.push_back(u->getTilePosition());
         for (int mode = 0; mode < 3 && !tile.isValid(); ++mode) {

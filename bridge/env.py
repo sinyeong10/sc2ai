@@ -3,7 +3,10 @@
 AI 쪽 코드는 `make_env(...)`로 환경을 얻고 `reset(target)` / `step(action)`만 부른다.
 어떤 게임이 어디서 돌아가는지는 설정(backends.json)으로 바꾼다.
 
-  SimBackend     : offline_rl/build_sim.py 시뮬레이터. 같은 프로세스. 학습·시험용.
+  SimBackend     : 스타2. offline_rl/build_sim.py 시뮬레이터. 같은 프로세스. 학습·시험용.
+  sc1-openbw     : 스타1. OpenBW 를 직접 띄운다 (openbw_backend.py). 게임 전체를 계산하는 기준.
+  sc1-python     : 스타1. 경량 시뮬레이터 (sc1_engine_sim.py). 대량 탐색·학습용.
+                   둘 다 맵을 지정하지 않으면 (2)Astral Balance.scm (sc1_config.py).
   RemoteBackend  : protocol.md의 JSON 줄 프로토콜로 TCP 너머 실행기에 명령.
                    실행기가 시뮬레이터 서버(executor_sim.py)든, BWAPI 1.16.1 DLL이든, OpenBW든,
                    python-sc2 봇이든 같은 코드다.
@@ -254,6 +257,12 @@ def make_env(name="sim", config=None, **override) -> BuildEnv:
         return SimBackend(**spec)
     if kind == "remote":
         return RemoteBackend(**spec)
+    if kind == "sc1-openbw":
+        from openbw_backend import OpenBWBackend
+        return OpenBWBackend(**spec)
+    if kind == "sc1-python":
+        from sc1_engine_sim import EngineBackend
+        return EngineBackend(**spec)
     raise ValueError(f"모르는 backend: {kind}")
 
 

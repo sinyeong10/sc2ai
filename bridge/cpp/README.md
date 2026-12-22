@@ -9,21 +9,44 @@
 | 호스트 | 산출물 | 게임 | 플랫폼 |
 |---|---|---|---|
 | BWAPI 4.4.0 + 스타1 1.16.1 | `BuildExecutor.dll` (32비트) | 원본 게임 | Windows (또는 Wine/Docker) |
-| OpenBW + OpenBW/bwapi 포크 (**보류**, 서브모듈만) | `libBuildExecutor.so` | 엔진 재구현, 헤드리스 | Linux x86_64 (ARM 미확인) |
+| OpenBW + OpenBW/bwapi 포크 | `BuildExecutor.dll` (64비트) | 엔진 재구현, 헤드리스 | Windows (GCC, 2026-12-22 확인). Linux 는 미확인 |
 
 AI(Python)는 `bridge/env.py`의 `RemoteBackend`로 붙는다. 어느 호스트인지는 `hello` 응답의 `backend`로 안다.
 
-**이 소스는 작성 환경에 C++ 툴체인과 스타1이 없어 컴파일·실행을 확인하지 못했다.** 메시지 처리 순서는
-`bridge/executor_sim.py`(참조 구현, 시험 통과)와 같게 맞췄다. 첫 빌드에서 확인할 것을 아래에 적었다.
+메시지 처리 순서는 `bridge/executor_sim.py`(참조 구현, 시험 통과)와 같게 맞췄다.
 
-## 지금의 범위 (2026-11-08 결정)
+## OpenBW 로 돌리기 (Windows)
 
-작업 PC가 Windows라 **BWAPI(1.16.1) 경로만 빌드한다. OpenBW는 서브모듈로 소스만 고정해 두고 빌드하지 않는다.**
+Visual Studio 는 필요 없다. 준비물은 GCC 묶음과 정품 1.16.1 의 MPQ 3개, 맵이다.
+
+```
+git submodule update --init third_party/openbw third_party/openbw-bwapi
+winget install --id BrechtSanders.WinLibs.POSIX.UCRT -e --scope user
+python -X utf8 bridge/tools/build_openbw.py
+```
+
+게임 파일은 저장소의 `StarCraft/`(git 제외)에 둔다. 다른 곳이면 환경 변수 `SC1_DIR`.
+`StarDat.mpq`, `BrooDat.mpq`, `Patch_rt.mpq`, `maps/BroodWar/(2)Astral Balance.scm`
+
+```
+python -X utf8 bridge/run_episode.py --backend sc1-openbw --target 5 --seq 0,0,1,2,2,3,3,3,3,3
+python -X utf8 bridge/solve_sc1.py   --backend sc1-openbw --targets 2-8
+```
+
+- **맵을 지정하지 않으면 `(2)Astral Balance.scm` 을 쓴다.** 시작 자리는 P1, 시드는 12345 로 고정한다(`bridge/sc1_config.py`).
+- 게임 파일 없이 빠르게 돌릴 때는 `--backend sc1-python`. 둘의 정확도는 `docs/스타1-시뮬레이터-비교.md`.
+- 서브모듈 소스는 고치지 않는다. 다만 엔진이 시계로 정하는 게임 시드를 밖에서 정할 수 있게, 빌드 때 `sync.h` 의 사본에
+  `OPENBW_GAME_SEED` 를 읽는 한 줄을 더해 쓴다. 게임 규칙은 그대로다.
+- 다른 버전의 실행기를 나란히 두려면 `build_openbw.py --executor-src <폴더> --executor-name <이름>`.
+
+## 1.16.1 용 빌드
+
+2026-11-08 에는 이 경로만 빌드했고, OpenBW 는 2026-12-22 부터 위의 방법으로 함께 쓴다.
 
 | 서브모듈 | 원본 | 고정 지점 | 용도 |
 |---|---|---|---|
 | `third_party/bwapi` | github.com/bwapi/bwapi | 태그 **v4.4.0** | CMake 기본 `BWAPI_SRC`. `include/`와 `BWAPILIB/Source`를 이 모듈에 함께 컴파일 |
-| `third_party/openbw` | github.com/OpenBW/openbw | master (2026-08-13) | 2차 환경 소스. LICENSE 없음 그대로 |
+| `third_party/openbw` | github.com/OpenBW/openbw | master (2026-08-13) | OpenBW 엔진 소스. LICENSE 없음 그대로 |
 | `third_party/openbw-bwapi` | github.com/OpenBW/bwapi | `develop-openbw` (2020-06-11) | OpenBW용 BWAPI 4.2.0 포크. `BUGS.txt`, `bwapi.ini.example` 참고 |
 
 ### Windows 빌드 순서
@@ -81,9 +104,12 @@ BWAPILIB은 정적 라이브러리)을 CMake에 옮겼다. 공식 예제는 동�
 | `BUILD_EXEC_FRAME_SKIP` | `0` | `setFrameSkip` 값 |
 | `BUILD_EXEC_WAIT_EVERY` | `200` | 대기 중 `wait` 메시지 간격(프레임) |
 | `BUILD_EXEC_LOG` | `build_exec_log.jsonl` | 명령 실행 시점 관측 로그 |
+| `BUILD_EXEC_START_PLAYER` | `-1` | 시작 자리(플레이어 번호) 고정. 다른 자리가 나오면 다시 시작한다. `-1`이면 고정하지 않음 |
+| `BUILD_EXEC_TRACE` | 없음 | 유닛 상태가 바뀔 때마다 적을 파일. 경량 시뮬레이터 보정용 |
+| `OPENBW_GAME_SEED` | 없음 | OpenBW 전용. 게임을 만들 때의 시드. `reset`의 `seed`로 실행기가 매번 다시 정한다 |
 
 Windows에서 스타1은 Chaoslauncher/BWAPI 인젝터가 띄우므로 환경 변수는 런처를 실행하는 셸에 둔다.
-OpenBW는 `BWAPILauncher`를 실행하는 셸에 둔다.
+OpenBW는 `BWAPILauncher`를 실행하는 셸에 둔다. `make_env("sc1-openbw")`를 쓰면 알아서 넣는다.
 
 ## 실게임에서 배운 것 (2026-11-08, 1.16.1)
 
@@ -130,7 +156,7 @@ OpenBW는 `BWAPILauncher`를 실행하는 셸에 둔다.
 | `enableFlag`는 0프레임에서만(`GameImpl.cpp:238-243`) | `onStart`에서 호출 |
 | `setGUI(false)` = `setFrameSkip(9999999)` (`GameDrawing.cpp:199-205`). `speed_override`가 있으면 `setLocalSpeed` 무시 | ini의 `speed_override`를 비움 |
 | `restartGame()`은 싱글 플레이어 전용(`GameImpl.cpp:570-581`). bwheadless는 멀티 호스팅이라 동작하지 않을 가능성 | 1.16.1: `restartGame()`. OpenBW: `leaveGame()` + `auto_restart` |
-| `setRandomSeed` 없음. 시드는 `bwapi.ini [starcraft] seed_override`(`Detours.cpp:112-124`). OpenBW 포크에만 `setRandomSeed` | `#ifdef OPENBW` 분기, ini 예시에 `seed_override` |
+| `setRandomSeed` 없음. 시드는 `bwapi.ini [starcraft] seed_override`(`Detours.cpp:112-124`). OpenBW 포크의 `setRandomSeed`는 시작 자리와 일꾼 방향이 정해진 뒤에야 먹어 쓰지 않고 `OPENBW_GAME_SEED`를 쓴다 | `#ifdef OPENBW` 분기, ini 예시에 `seed_override` |
 | `Unit::build`는 일꾼이 놀고 있지 않아도 받는다(건설 중만 아니면). true 반환 ≠ 실행 보장 | `BuildWatch`로 건물 생성 확인 후 재발행 |
 | `isTraining`은 인구 막힘 때 false | 쓰지 않음. 큐 길이와 남은 시간으로 게이트 선택 |
 | OpenBW 포크는 **BWAPI 4.2.0** API, `.so`를 `dlopen`. Client 모드 "not supported". `setFrameSkip` 무효, 헤드리스는 무제한 속도 | 4.2.0에 있는 호출만 썼다(확인 필요: `setCommandOptimizationLevel`, `getFPS`) |

@@ -1,5 +1,7 @@
 {
-  "sim": {"backend": "sim", "note": "같은 프로세스의 build_sim 시뮬레이터. 학습·시험 기본값"},
+  "sim": {"backend": "sim", "note": "스타2. 같은 프로세스의 build_sim 시뮬레이터. 학습·시험 기본값"},
+  "sc1-openbw": {"backend": "sc1-openbw", "note": "스타1 OpenBW 를 이 PC 에서 직접 띄운다. map 을 안 주면 (2)Astral Balance.scm. 빌드: bridge/tools/build_openbw.py"},
+  "sc1-python": {"backend": "sc1-python", "note": "스타1 경량 Python 시뮬레이터. map 을 안 주면 (2)Astral Balance.scm"},
   "sim-remote": {"backend": "remote", "host": "127.0.0.1", "port": 15800,
                  "note": "executor_sim.py를 띄운 뒤 TCP로. 원격 경로 시험용"},
   "sc2": {"backend": "remote", "host": "192.168.0.17", "port": 15800,
@@ -7,7 +9,7 @@
   "bwapi-win": {"backend": "remote", "host": "192.168.0.20", "port": 15800, "timeout": 120,
                 "note": "스타1 1.16.1 + BWAPI AI 모듈(bridge/cpp)이 떠 있는 Windows PC"},
   "openbw": {"backend": "remote", "host": "192.168.0.30", "port": 15800, "timeout": 120,
-             "note": "OpenBW(Linux/ARM) + 같은 C++ 모듈. 헤드리스. 병렬 인스턴스는 포트를 15801, 15802로 늘린다"},
+             "note": "다른 PC 에 띄운 OpenBW + 같은 C++ 모듈. 이 PC 에서 돌릴 때는 sc1-openbw. 헤드리스. 병렬 인스턴스는 포트를 15801, 15802로 늘린다"},
   "sc-docker": {"backend": "remote", "host": "127.0.0.1", "port": 15800, "timeout": 120,
                 "note": "Docker 안의 스타1 1.16.1(Wine). 컨테이너 포트를 호스트에 매핑한다"}
 }

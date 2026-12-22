@@ -14,6 +14,7 @@
 #pragma once
 #include <BWAPI.h>
 
+#include <fstream>
 #include <map>
 #include <set>
 #include <memory>
@@ -36,6 +37,7 @@ struct ExecutorShared {
     int resetSeed = -1;
     int nextRequestId = 100000;  // 라이브 요청 고유 id (프로세스 수명)
     int games = 0;               // 이 프로세스에서 시작한 게임 수 (game_id 에 쓴다)
+    int startRolls = 0;          // 원하는 시작 자리가 나올 때까지 다시 시작한 횟수 (BUILD_EXEC_START_PLAYER)
 };
 ExecutorShared& executorShared();
 
@@ -189,6 +191,14 @@ private:
     int blockTimeoutMs_ = 50;
     int seed_ = -1;  // reset의 seed. OpenBW에서만 setRandomSeed로 쓴다
     bool wantRestart_ = false;
+    bool wrongStart_ = false;    // 시작 자리가 다르다: 응답하지 않고 게임을 다시 시작한다
+    bool startFailed_ = false;   // 여러 번 다시 시작해도 원하는 자리가 나오지 않았다
+    void restartMatch();
+    // 보정용 기록(BUILD_EXEC_TRACE): 일꾼의 명령·대상이 바뀐 프레임과 건물·유닛이 생기고 완성된 프레임
+    std::ofstream trace_;
+    std::map<int, std::vector<int>> traceLast_;
+    void openTrace();
+    void traceFrame();
     int restartRequestedFrame_ = -1;
     int lastWaitFrame_ = 0;
 
