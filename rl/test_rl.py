@@ -1,0 +1,76 @@
+"""강화학습 코드 시험. 게임 파일이 필요 없다.
+
+    .venv/Scripts/python.exe -X utf8 rl/test_rl.py
+"""
+import itertools
+import random
+import sys
+
+import numpy as np
+
+import algos
+from buildenv import ACTIONS, FAIL_FRAMES, INDEX, SCALE, BuildOrderEnv, goal_name, parse_goal, play, tidy
+from games import make_env, one
+
+fails = 0
+
+
+def check(name, ok, detail=""):
+    global fails
+    fails += not ok
+    print(f"[{'OK' if ok else 'FAIL'}] {name}{' → ' + str(detail) if detail != '' else ''}", flush=True)
+
+
+def random_game(goal, rng):
+    env, total = BuildOrderEnv(*goal), 0.0
+    while not env.done:
+        assert env.mask().any() and env.obs().shape == (BuildOrderEnv.OBS,) and np.isfinite(env.obs()).all()
+        total += env.step(rng.choice(list(np.flatnonzero(env.mask()))))[0]
+    return env, total
+
+
+def test_env():
+    check("목표 이름", all(goal_name(*parse_goal(g)) == g for g in ("z3", "d1", "z2d2")))
+    rng, games = random.Random(1), []
+    for goal in ((3, 0), (0, 2), (2, 2)):
+        games += [(goal, *random_game(goal, rng)) for _ in range(60)]
+    check("보상 합 = -완성 시각", all(abs(total + (e.end if e.end is not None else max(FAIL_FRAMES, -total * SCALE)) / SCALE) < 1e-3 for _, e, total in games))
+    done = [(g, e) for g, e, _ in games if e.end is not None]
+    check("완성한 판은 명령열만으로 다시 나옴", all(play(g, e.seq)[0] == e.end for g, e in done), f"{len(done)}판")
+    with make_env("sc1-python") as env:
+        rec = [one(env, "sc1-python", g, e.seq, None) for g, e in done[:40]]
+    check("기록 파일의 형식: 명령마다 상태 하나, 완성 시각이 같음",
+          all(r["end"] == e.end and len(r["obs"]) == len(r["seq"]) + 1 and len(r["obs"][0][1]) == 10 for r, (_, e) in zip(rec, done)))
+    check("고른 명령은 그때의 가능한 명령 안에 있음", all(a in o[2] for r in rec for a, o in zip(r["seq"], r["obs"])))
+    a = BuildOrderEnv(0, 1)
+    b = a.copy()
+    b.step(INDEX[1])
+    check("복사본을 움직여도 원본은 그대로", a.seq == [] and a.sim.n_pylon == 0 and a.mask()[INDEX[2]] == False)  # noqa: E712
+    check("질럿만 목표면 가스·코어·드라군은 고르지 못함", not any(random_game((2, 0), rng)[0].seq.count(x) for x in (5, 6, 7)))
+    s, e = tidy((1, 0), [1, 2, 0, 0, 0, 3])
+    check("tidy 는 늦추지 않음", e <= play((1, 0), [1, 2, 0, 0, 0, 3])[0], s)
+
+
+def test_algos():
+    for name in algos.ALGOS:
+        r, seen = algos.run(name, (1, 0), 0, 1500)
+        spent = r["curve"][-1][0]
+        ok = spent <= 1500 and r["best"] == play((1, 0), r["best_seq"])[0] and len(seen) == r["unique"] and all(a in ACTIONS for a in r["best_seq"])
+        check(f"{name}: 예산을 지키고, 최고 판이 다시 나옴", ok, r["best"])
+    x, y = (algos.run("reinforce", (2, 0), 3, 1500)[0] for _ in range(2))
+    check("같은 시드는 같은 결과", x["best_seq"] == y["best_seq"] and x["greedy_seq"] == y["greedy_seq"] and x["games"] == y["games"])
+
+
+def test_optimum():
+    """작은 문제는 모두 세어 본 최적과 같아야 한다."""
+    best = min(e for n in range(3, 7) for s in itertools.product((0, 1, 2, 3), repeat=n)
+               if s.count(3) == 1 and s[-1] == 3 and (e := play((1, 0), s)[0]) is not None)
+    check("질럿 1기: 빔 탐색 = 전수 탐색 (명령 6개까지)", algos.run("beam", (1, 0), 0, 3000)[0]["best"] == best, best)
+
+
+if __name__ == "__main__":
+    test_env()
+    test_algos()
+    test_optimum()
+    print("실패", fails)
+    sys.exit(1 if fails else 0)
