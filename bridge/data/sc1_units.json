@@ -1,0 +1,46 @@
+{
+ "source": "third_party/openbw-bwapi/bwapi/BWAPILIB/Source/UnitType.cpp",
+ "commit": "48124ba8ed1b4d52b3dfd52acbaf34afb9a37fe2",
+ "units": {
+  "probe": {
+   "id": 64,
+   "minerals": 50,
+   "gas": 0,
+   "time": 300,
+   "supply_required": 1.0,
+   "supply_provided": 0.0
+  },
+  "zealot": {
+   "id": 65,
+   "minerals": 100,
+   "gas": 0,
+   "time": 600,
+   "supply_required": 2.0,
+   "supply_provided": 0.0
+  },
+  "nexus": {
+   "id": 154,
+   "minerals": 400,
+   "gas": 0,
+   "time": 1800,
+   "supply_required": 0.0,
+   "supply_provided": 9.0
+  },
+  "pylon": {
+   "id": 156,
+   "minerals": 100,
+   "gas": 0,
+   "time": 450,
+   "supply_required": 0.0,
+   "supply_provided": 8.0
+  },
+  "gateway": {
+   "id": 160,
+   "minerals": 150,
+   "gas": 0,
+   "time": 900,
+   "supply_required": 0.0,
+   "supply_provided": 0.0
+  }
+ }
+}

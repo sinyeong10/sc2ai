@@ -1,9 +1,12 @@
 """명령열 하나를 실행기에 보내 에피소드를 돌리고 관측을 찍는다.
 
     py -X utf8 bridge/run_episode.py --backend bwapi-win --target 5 --seq 0,0,1,2,2,3,3,3,3,3
+    py -X utf8 bridge/run_episode.py --backend sc1-openbw --target 5 --seq 0,0,1,2,2,3,3,3,3,3
+    py -X utf8 bridge/run_episode.py --backend sc1-python --target 5 --seq 0,0,1,2,2,3,3,3,3,3
     py -X utf8 bridge/run_episode.py --backend sim --target 5 --seq 1,2,2,2,3,3,3,3,3 --repeat 3
 
 행동: 0 일꾼, 1 파일런, 2 게이트, 3 질럿, 9 종료 (bridge/protocol.md).
+sim 은 스타2, sc1-openbw 와 sc1-python 은 스타1이다. 스타1에서 --map 을 안 주면 (2)Astral Balance.scm 을 쓴다.
 --repeat 로 같은 명령열을 여러 번 돌려 종료 프레임 분산을 본다(결정론 검증).
 """
 import argparse
@@ -30,7 +33,8 @@ def fmt_obs(o):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--backend", default="sim", help="backends.json 의 이름 (sim, sim-remote, bwapi-win, openbw ...)")
+    ap.add_argument("--backend", default="sim", help="backends.json 의 이름 (sim, sc1-openbw, sc1-python, bwapi-win ...)")
+    ap.add_argument("--map", help="스타1 맵. sc1-openbw, sc1-python 에서만 쓴다")
     ap.add_argument("--target", type=int, default=5, help="질럿 목표 수")
     ap.add_argument("--seq", default="0,0,1,2,2,3,3,3,3,3", help="쉼표로 구분한 행동열")
     ap.add_argument("--repeat", type=int, default=1, help="같은 명령열 반복 횟수")
@@ -40,7 +44,7 @@ def main():
     args = ap.parse_args()
 
     seq = [int(x) for x in args.seq.split(",") if x.strip()]
-    override = {k: v for k, v in (("host", args.host), ("port", args.port)) if v is not None}
+    override = {k: v for k, v in (("host", args.host), ("port", args.port), ("map", args.map)) if v is not None}
     env = make_env(args.backend, **override)
     log = open(args.log, "a", encoding="utf-8") if args.log else None
 

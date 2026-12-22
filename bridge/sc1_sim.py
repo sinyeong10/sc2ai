@@ -238,8 +238,9 @@ class SC1Sim:
         return max(last, lb_min)
 
 
-def simulate(seq, P, target):
-    sim = SC1Sim(P, target)
+def simulate(seq, P, target, sim_cls=None):
+    """sim_cls: SC1Sim 과 같은 메서드를 가진 시뮬레이터 (예: sc1_engine_sim.EngineSim). P 는 그 첫 인자로 넘긴다."""
+    sim = (sim_cls or SC1Sim)(P, target)
     for a in seq:
         if sim.step(a) is None:
             break
@@ -257,7 +258,9 @@ def loss(P, data, per_action=False):
             tot += 2000
             n += 1
             continue
-        for a, p, q in zip(seq, pred, times):
+        for i, (a, p, q) in enumerate(zip(seq, pred, times)):
+            if i == len(times) - 1 and a == 3 and q == end:
+                continue  # 실행기는 마지막 질럿의 응답을 완성까지 미룬다. 기록된 프레임은 명령 시각이 아니라 종료 시각이다
             tot += abs(p - q)
             n += 1
             by_a[a].append(p - q)
@@ -326,12 +329,12 @@ def make_allowed(target, max_gates, max_workers, workers_before_zealots=True):
     return allowed
 
 
-def beam_search(P, target, width=2000, max_gates=None, max_workers=12, topk=20, workers_before_zealots=True):
+def beam_search(P, target, width=2000, max_gates=None, max_workers=12, topk=20, workers_before_zealots=True, sim_cls=None):
     """빔 탐색. 접두사를 하한(lower_bound)으로 줄 세워 width 개만 남긴다. 완성 명령열 상위 topk 반환."""
     if max_gates is None:
         max_gates = max(1, min(8, (target + 1) // 2))
     allowed = make_allowed(target, max_gates, max_workers, workers_before_zealots)
-    beam = [(SC1Sim(P, target), ())]
+    beam = [((sim_cls or SC1Sim)(P, target), ())]
     finished = {}
     depth = 0
     while beam and depth < 80:
@@ -368,7 +371,7 @@ def beam_search(P, target, width=2000, max_gates=None, max_workers=12, topk=20, 
     return res[:topk], len(finished)
 
 
-def exhaustive(P, target, max_gates, max_workers, max_len=40, workers_before_zealots=True, limit=2_000_000):
+def exhaustive(P, target, max_gates, max_workers, max_len=40, workers_before_zealots=True, limit=2_000_000, sim_cls=None):
     """작은 N 검증용 전수 탐색(분기 한정). (상위 목록, 완성 개수)"""
     allowed = make_allowed(target, max_gates, max_workers, workers_before_zealots)
     results = []
@@ -392,7 +395,7 @@ def exhaustive(P, target, max_gates, max_workers, max_len=40, workers_before_zea
                 dfs(s2, prefix)
             prefix.pop()
 
-    dfs(SC1Sim(P, target), [])
+    dfs((sim_cls or SC1Sim)(P, target), [])
     results.sort()
     return results, count
 
