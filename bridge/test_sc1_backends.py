@@ -14,8 +14,10 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent / "tools"))
 import openbw_backend as ob  # noqa: E402
 import sc1_config as cfg  # noqa: E402
+import verify_logic  # noqa: E402
 from env import make_env, run_sequence  # noqa: E402
 
 N5 = [0, 0, 1, 2, 2, 3, 3, 3, 3, 3]
@@ -79,7 +81,8 @@ def test_failures(name):
             check(f"{name}: 행동 {a} → 종료", refused(play(env, 5, [0, a]), [0, a], word))
         seq = [0, 0, 1] + [2] * 6
         obs = play(env, 5, seq)
-        check(f"{name}: 게이트 놓을 자리가 없으면 종료", refused(obs, seq, "no powered space"), obs[-1].error)
+        waited = obs[-1].frame - obs[-2].frame
+        check(f"{name}: 게이트 놓을 자리가 없으면 바로 종료", refused(obs, seq, "no powered space") and waited <= 2, f"{obs[-1].error}, {waited}프레임 뒤")
         env.reset(5)
         first, waited, after = env.step(0), env.step(8, frames=900), env.step(1)
         check(f"{name}: 행동 8 은 기다리기만 함", waited.accepted and not waited.done and waited.frame == first.frame + 901
@@ -90,6 +93,17 @@ def test_failures(name):
     with make_env(name, no_change_frames=100) as env:
         obs = play(env, 5, [1])
         check(f"{name}: 변화가 없으면 종료", refused(obs, [1], "no change for 100 frames") and obs[-1].frame == 100, (obs[-1].error, obs[-1].frame))
+
+
+def test_openbw_logic():
+    """논리 규칙을 게임 시간 10분으로 검증하는 도구의 일부를 돌린다. 전체는 tools/verify_logic.py."""
+    cases = [([], 2), ([], 3), ([1], 3), ([0] * 5, 0), ([0] * 5 + [1], 0), ([0, 0, 1] + [2] * 5, 2), ([1, 5], 5), ([1, 2], 7),
+             ([0] * 5 + [4], 0),                                        # 넥서스도 인구를 준다
+             ([0] * 4 + [1, 2, 5, 6, 10], 11)]                          # 시타델이 파일런과 겹친 자리를 골라 영영 안 지어지던 것
+    want = ["불가능"] * 4 + ["가능"] + ["불가능"] * 3 + ["가능"] * 2
+    rows = verify_logic.run("sc1-openbw", cases, 14400, 5)
+    bad = [(verify_logic.short(r[0]), r[1], r[2], r[6]) for r, w in zip(rows, want) if r[2] != w]
+    check(f"논리 규칙 {len(cases)}가지가 10분 검증과 맞음", not bad, bad or "")
 
 
 def trace_run(path, seed):
@@ -149,6 +163,7 @@ if __name__ == "__main__":
     if "openbw" in which:
         test_openbw()
         test_failures("sc1-openbw")
+        test_openbw_logic()
         test_openbw_repeat()
     print("실패", fails)
     sys.exit(1 if fails else 0)

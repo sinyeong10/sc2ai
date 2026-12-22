@@ -13,6 +13,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tools"))
 import sc1_engine_sim as es  # noqa: E402
 import sc1_sim as ss  # noqa: E402
+import verify_logic  # noqa: E402
 from env import make_env, run_sequence  # noqa: E402
 from sc1_config import DEFAULT_MAP  # noqa: E402
 
@@ -102,6 +103,14 @@ def test_no_change(F):
     check(f"OpenBW 에서 끝난 {len(rows)}판을 하나도 끊지 않음", not cut, cut[:2] or "")
 
 
+def test_logic():
+    """논리 규칙을 끄고 게임 시간 10분을 기다려도 되지 않는 것과 규칙이 막는 것이 똑같아야 한다 (tools/verify_logic.py)."""
+    rows = verify_logic.run("sc1-python", verify_logic.basic_cases(5) + verify_logic.full_cases(), 14400, 1)
+    kinds = [r[2] for r in rows]
+    bad = [(verify_logic.short(r[0]), r[1], r[2]) for r in rows if r[2] in ("오판", "빠짐", "기타")]
+    check(f"논리 규칙이 10분 검증과 맞음 ({len(rows)}가지)", not bad and kinds.count("불가능") > 50 and kinds.count("가능") > 500, bad[:3] or "")
+
+
 def test_accuracy(F):
     """OpenBW 로 미리 돌려 둔 판과 비교한다. 자료를 만드는 데 쓰지 않은 명령열이다 (data/sc1_openbw_check.jsonl)."""
     rows = [json.loads(x) for x in (ROOT / "data" / "sc1_openbw_check.jsonl").read_text(encoding="utf-8").splitlines()]
@@ -134,6 +143,7 @@ if __name__ == "__main__":
     test_rules(F)
     test_env()
     test_no_change(F)
+    test_logic()
     test_accuracy(F)
     test_search(F)
     test_loss()

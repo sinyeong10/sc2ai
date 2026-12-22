@@ -52,6 +52,7 @@ class Profile:
         self.latency = data["latency"]
         self.gateway_room = data["gateway_room"]        # 완성된 파일런이 1, 2, ... 개일 때 들어간 게이트의 최대 수
         self.no_change = NO_CHANGE
+        self.logic = True                               # False 면 검증 모드: 논리 규칙은 적기만 하고 끝내지 않는다
         n = len(self.go)
         self.n = n
         unit, building = data["unit_extra"], data["building_extra"]
@@ -95,7 +96,7 @@ def load_profile(map=None) -> Profile:
 class EngineSim:
     __slots__ = ("F", "target", "t", "end", "times", "error", "minerals", "events", "free_at", "patch", "phase", "since", "until",
                  "origin", "mined", "used", "nexus", "pylons", "gates", "making", "n_pylon", "n_gate", "n_zealot",
-                 "changed", "stopped")
+                 "changed", "stopped", "never")
 
     def __init__(self, profile: Profile, target: int):
         F = self.F = profile
@@ -120,12 +121,13 @@ class EngineSim:
         self.n_pylon = self.n_gate = self.n_zealot = 0    # 명령한 수
         self.changed = 0.0                                # 유닛·건물이 마지막으로 바뀐 시각
         self.stopped = None                               # 명령이 동작하지 않아 끝난 프레임
+        self.never = None                                 # 검증 모드: 논리 규칙이 불가능하다고 본 (이유, 프레임)
 
     def copy(self):
         o = EngineSim.__new__(EngineSim)
         o.F, o.target, o.t, o.end, o.error = self.F, self.target, self.t, self.end, self.error
         o.minerals, o.used = self.minerals, self.used
-        o.changed, o.stopped = self.changed, self.stopped
+        o.changed, o.stopped, o.never = self.changed, self.stopped, self.never
         o.n_pylon, o.n_gate, o.n_zealot = self.n_pylon, self.n_gate, self.n_zealot
         for k in ("times", "events", "free_at", "patch", "phase", "since", "until", "origin", "mined", "nexus", "pylons", "making"):
             setattr(o, k, getattr(self, k)[:])
@@ -223,6 +225,23 @@ class EngineSim:
     def cap_at(self, t):
         return UNITS["nexus"]["supply_provided"] + UNITS["pylon"]["supply_provided"] * sum(1 for c in self.pylons if c <= t)
 
+    def impossible(self, a, t):
+        """논리적으로 불가능한 이유 또는 None. 이미 내린 명령이 모두 완성되고 미네랄이 얼마든지 모여도 조건이 채워지지 않는 명령이다.
+        실행기의 BuildExecutor::impossible 과 같은 규칙. tools/verify_logic.py 로 10분 동안 변화가 없음을 확인한 것만 넣는다."""
+        u = UNITS[ACTIONS[a]]
+        total = min(200, 9 + 8 * self.n_pylon)
+        if u["supply_required"] and self.used + u["supply_required"] > total:
+            return "supply maxed (200)" if total >= 200 else "supply impossible (need pylon)"
+        if a == 3 and not self.n_gate:
+            return "requires Protoss_Gateway"
+        if a == 2:
+            if not self.n_pylon:
+                return "no pylon"
+            ready = sum(1 for c in self.pylons if c <= t)
+            if ready == self.n_pylon and self.n_gate >= self.F.gateway_room[min(ready, len(self.F.gateway_room)) - 1]:
+                return "no powered space (need pylon)"
+        return None
+
     def step(self, a):
         """명령 a 를 실행하고 실행 프레임을 돌려준다. 동작하지 않으면 None 이고 판이 끝나며 error 에 이유가 남는다.
 
@@ -234,24 +253,22 @@ class EngineSim:
         if name is None:
             return self._refuse(f"unknown action {a} (sc1-python 은 {sorted(ACTIONS)} 와 8, 9 만 안다)")
         u, cost = UNITS[name], COST[a]
-        if u["supply_required"] and self.used + u["supply_required"] > min(200, 9 + 8 * self.n_pylon):
-            return self._refuse("supply impossible (need pylon)")
-        if a == 2 and not self.n_pylon:
-            return self._refuse("no pylon")
-        if a == 3 and not self.n_gate:
-            return self._refuse("requires Protoss_Gateway")
+        self.never = None
         asked = t = self.t + 1
         while True:                                       # 조건은 사건이 있을 때만 바뀐다. 일꾼이 있는 한 사건은 늘 남아 있다
             limit = max(self.changed, asked) + F.no_change
             if t >= limit:
                 return self._refuse(f"no change for {F.no_change} frames", _ceil(limit))
             self._advance(t)
+            why = self.impossible(a, t)
+            if why and F.logic:
+                return self._refuse(why, None if t == asked else t)
+            if why and self.never is None:
+                self.never = (why, t)
             late = False
             if self.minerals >= cost and (not u["supply_required"] or self.used + u["supply_required"] <= self.cap_at(t)):
                 if self._issue(a, t):
                     break
-                if self.stopped is not None:
-                    return None
             while self.minerals < cost and t < limit:                   # 돈이 모일 때까지는 다른 조건을 볼 필요가 없다
                 t = max(t + 1, _ceil(self.events[0][0]))
                 self._advance(t)
@@ -288,8 +305,6 @@ class EngineSim:
             if not ready:
                 return False
             if self.n_gate >= F.gateway_room[min(ready, len(F.gateway_room)) - 1]:
-                if ready == len(self.pylons):             # 오고 있는 파일런도 없으면 자리가 생기지 않는다
-                    self._refuse("no powered space (need pylon)", t)
                 return False
             placed = self._send_builder(t, F.gateway_anchor, F.gateway_at[min(self.n_gate, len(F.gateway_at) - 1)])
             if placed is None:
@@ -374,7 +389,7 @@ def simulate(seq, profile, target):
 class EngineBackend(BuildEnv):
     """make_env("sc1-python"). 관측 꼴과 마지막 질럿의 응답 시점은 실행기(sc1-openbw)와 같다."""
 
-    def __init__(self, map=None, start_player=None, no_change_frames=None):
+    def __init__(self, map=None, start_player=None, no_change_frames=None, logic=True):
         player = DEFAULT_START_PLAYER if start_player is None else int(start_player)
         if player != DEFAULT_START_PLAYER:
             raise NoProfile(f"시작 자리 {player} 의 자료가 없다. {DEFAULT_START_PLAYER} 번 자리만 측정했다")
@@ -382,6 +397,9 @@ class EngineBackend(BuildEnv):
         if no_change_frames is not None:
             self.profile = copy.copy(self.profile)
             self.profile.no_change = int(no_change_frames)
+        if not logic:
+            self.profile = copy.copy(self.profile)
+            self.profile.logic = False
         self.sim = None
         self.info = {"game": "bw", "backend": "sc1-python", "map": self.profile.map, "start_player": player}
 
@@ -403,6 +421,8 @@ class EngineBackend(BuildEnv):
         state = [int(s.minerals + held), 0, int(s.used - waiting), int(s.cap_at(t)), len(s.patch), 1, 0, placed, made, t]
         extra = {"map": self.profile.map, "start_player": self.info["start_player"], "gateways_ready": ready,
                  "pylons_ready": sum(1 for c in s.pylons if c <= t), "zealots_in_production": len(s.making) - made}
+        if s.never:
+            extra["logic"], extra["logic_frame"] = s.never
         return Obs(t, t, state, accepted, s.end is not None or s.stopped is not None, s.end, None if accepted else s.error, extra)
 
     def step(self, action, frames=200):

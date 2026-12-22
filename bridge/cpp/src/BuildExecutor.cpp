@@ -166,6 +166,8 @@ void BuildExecutor::onStart() {
     maxFrames_ = std::atoi(envOr("BUILD_EXEC_MAX_FRAMES", "40000").c_str());
     noChangeFrames_ = std::atoi(envOr("BUILD_EXEC_NO_CHANGE_FRAMES", "0").c_str());
 #endif
+    logic_ = envOr("BUILD_EXEC_LOGIC", "1") != "0";
+    roomFrame_ = -1;
     ended_ = false;
     lastChangeFrame_ = 0;
     lastProgress_.clear();
@@ -427,7 +429,7 @@ void BuildExecutor::onFrame() {
             } else {
                 finishPending(true, "");
             }
-        } else if (!why.empty() && why.rfind("fatal:", 0) == 0) {
+        } else if (!probing() && why.rfind("fatal:", 0) == 0) {
             // 영원히 불가능한 명령(인구 한도 초과, 선행 건물 없음, 반복 거부)은 기다리지 않고 바로 accepted=false 로 응답한다
             finishPending(false, why.substr(6));
             return;
@@ -665,6 +667,7 @@ void BuildExecutor::handleMessage(const std::string& line) {
         pending_.type = "step";
         pending_.action = action;
         pending_.sinceFrame = Broodwar->getFrameCount();
+        roomFrame_ = -1;
         lastWaitFrame_ = pending_.sinceFrame;
     } else if (type == "stop") {
         pending_ = Pending();
@@ -1320,6 +1323,7 @@ std::string BuildExecutor::obsJson(int id, bool accepted, bool done, int endFram
         else if (bw.type == UnitTypes::Protoss_Gateway) gatesPending.push_back(frame - bw.issuedFrame);
     }
     mj::Writer ex;
+    if (probing() && !pending_.never.empty()) ex.key("logic").value(pending_.never).key("logic_frame").value(pending_.neverFrame);
     ex.key("gateways_ready").value(countCompleted(UnitTypes::Protoss_Gateway))
       .key("pylons_ready").value(countCompleted(UnitTypes::Protoss_Pylon))
       .key("zealots_in_production").value(zIssued)
@@ -1528,6 +1532,12 @@ TilePosition BuildExecutor::findBuildTile(UnitType type, TilePosition anchor, in
                 if (type.requiresPsi() && !Broodwar->hasPower(t, type)) continue;
                 // checkExplored=true: 시야 밖 타일은 canBuildHere 가 통과해도 build() 가 Unbuildable_Location 으로 거부한다 (2026-11-08)
                 if (!Broodwar->canBuildHere(t, type, builder, true)) continue;
+                // canBuildHere 는 건물의 그림 크기로만 겹침을 본다. 그림이 작은 시타델은 파일런과 한 칸 겹쳐도 통과하고, 게임은 거부하고,
+                // 여기서는 같은 자리를 끝없이 다시 골랐다 (2026-12-22, verify_logic.py). 칸이 비었는지 따로 본다
+                bool occupied = false;
+                for (int x = t.x; x < t.x + type.tileWidth(); ++x)
+                    for (int y = t.y; y < t.y + type.tileHeight(); ++y) if (!Broodwar->isBuildable(x, y, true)) occupied = true;
+                if (occupied) continue;
                 if (badTiles_.count(t.x * 10000 + t.y)) continue;  // build() 가 거부했던 자리는 다시 고르지 않는다
                 // 아직 놓이지 않은 건설 명령의 자리와 겹치면 피한다 (canBuildHere 는 명령만 내린 자리를 모른다)
                 bool overlaps = false;
@@ -1872,7 +1882,7 @@ bool BuildExecutor::tryUpgrade(UpgradeType up, std::string& why) {
     if (me->isUpgrading(up)) { why = "upgrading (previous level)"; return false; }
     int next = level + 1;
     UnitType req = up.whatsRequired(next);
-    if (req != UnitTypes::None && countCompleted(req) == 0) {
+    if (req != UnitTypes::None && countCompleted(req) == 0 && !probing()) {
         bool coming = countAll(req) > 0 || pendingOf(req);
         for (auto& r : requests_) if (r.state == "queued" && typeOf(r.action) == req) coming = true;
         if (!coming) { why = std::string("fatal:requires ") + req.c_str(); return false; }
@@ -1906,27 +1916,123 @@ bool BuildExecutor::tryUpgrade(UpgradeType up, std::string& why) {
     return true;
 }
 
+int BuildExecutor::pylonsComing() const {
+    int n = countAll(UnitTypes::Protoss_Pylon) - countCompleted(UnitTypes::Protoss_Pylon);
+    for (auto& w : watches_) if (w.type == UnitTypes::Protoss_Pylon) ++n;
+    return n;
+}
+
+// 앞으로 쓸 수 있는 미네랄의 최대치: 가진 것 - 예약 + 일꾼이 든 것 + 넥서스(짓는 중 포함) 둘레에 남은 것.
+// 일꾼은 넥서스에서 320 안의 덩이만 캔다(baseLoads). 놓이지 않은 넥서스가 있으면 새 덩이를 모르므로 끝없다고 본다
+int BuildExecutor::mineralsReachable() const {
+    int sum = Broodwar->self()->minerals();
+    std::vector<Unit> depots;
+    for (auto& w : watches_) {
+        if (w.type.isResourceDepot()) return 1 << 30;
+        sum -= w.type.mineralPrice();
+    }
+    for (auto u : myUnits()) {
+        if (u->getType().isResourceDepot()) depots.push_back(u);
+        if (u->isCarryingMinerals()) sum += 8;
+    }
+    for (auto m : Broodwar->getMinerals())
+        for (auto d : depots) if (m->getDistance(d) < 320) { sum += m->getResources(); break; }
+    return sum;
+}
+
+// 논리적으로 불가능한 명령: 이미 내린 명령이 모두 완성되고 자원이 얼마든지 모여도 조건이 채워지지 않는다.
+// 적이 없으므로 다음 명령이 없으면 아무것도 바뀌지 않는다. 기다리지 않고 바로 끝낸다.
+// 규칙은 짐작으로 넣지 않는다. tools/verify_logic.py 로 게임 시간 10분 동안 실행도 변화도 없는 것을 확인한 것만 넣는다
+std::string BuildExecutor::impossible(int action) const {
+    Player me = Broodwar->self();
+    auto exists = [&](UnitType t) { return countAll(t) > 0 || pendingOf(t); };
+    UpgradeType up = upgradeOf(action);
+    if (up != UpgradeTypes::None) {
+        int next = me->getUpgradeLevel(up) + (me->isUpgrading(up) ? 1 : 0) + 1;
+        if (next > me->getMaxUpgradeLevel(up)) return "upgrade maxed";
+        for (UnitType req : {up.whatUpgrades(), up.whatsRequired(next)})
+            if (req != UnitTypes::None && !exists(req)) return std::string("requires ") + req.c_str();
+        if (up.gasPrice(next) > 0 && !exists(UnitTypes::Protoss_Assimilator)) return "needs gas (no assimilator)";
+        if (mineralsReachable() < up.mineralPrice(next)) return "minerals exhausted";
+        return "";
+    }
+    UnitType type = typeOf(action);
+    if (type.supplyRequired() > 0) {
+        // 오고 있는 파일런과 넥서스가 줄 인구까지 센다 (BW 2배 단위, 최대 200). 넥서스를 빼먹으면 넥서스를 짓는 동안의 일꾼을 잘못 막는다
+        int nexuses = countAll(UnitTypes::Protoss_Nexus) - countCompleted(UnitTypes::Protoss_Nexus);
+        for (auto& w : watches_) if (w.type == UnitTypes::Protoss_Nexus) ++nexuses;
+        int total = std::min(400, me->supplyTotal() + UnitTypes::Protoss_Pylon.supplyProvided() * pylonsComing()
+                                  + UnitTypes::Protoss_Nexus.supplyProvided() * nexuses);
+        if (supplyInUse() + type.supplyRequired() > total) return total >= 400 ? "supply maxed (200)" : "supply impossible (need pylon)";
+    }
+    for (auto& kv : type.requiredUnits()) {
+        UnitType req = kv.first;
+        if (req == UnitTypes::Protoss_Nexus || req == UnitTypes::Protoss_Probe || req == UnitTypes::Protoss_Pylon) continue;
+        if (!exists(req)) return std::string("requires ") + req.c_str();
+    }
+    if (type.requiresPsi() && !exists(UnitTypes::Protoss_Pylon)) return "no pylon";
+    if (type.gasPrice() > 0 && !exists(UnitTypes::Protoss_Assimilator)) return "needs gas (no assimilator)";
+    if (mineralsReachable() < type.mineralPrice()) return "minerals exhausted";
+    if (type == UnitTypes::Protoss_Assimilator && !freeGeyser()) return "no free geyser";
+    if (type == UnitTypes::Protoss_Nexus && !findExpansion().isValid()) return "no expansion site";
+    if (type.requiresPsi() && pylonsComing() == 0) {
+        // 전력이 닿는 곳에 자리가 없고 오고 있는 파일런도 없다. 가장 느슨한 기준(길막 무시)으로 찾는다
+        int now = Broodwar->getFrameCount();
+        if (roomFrame_ < 0 || now - roomFrame_ >= 24) {
+            Unit builder = nullptr;
+            for (auto u : myUnits()) if (u->getType().isWorker() && u->isCompleted()) { builder = u; break; }
+            bool found = false;
+            for (auto u : myUnits())
+                if (!found && u->getType() == UnitTypes::Protoss_Pylon && u->isCompleted())
+                    found = findBuildTile(type, u->getTilePosition(), 16, builder, 2).isValid();
+            noRoom_ = !found;
+            roomFrame_ = now;
+        }
+        if (noRoom_) return "no powered space (need pylon)";
+    }
+    return "";
+}
+
+// 아직 어시밀레이터가 없는(명령도 안 낸) 본진 간헐천
+Unit BuildExecutor::freeGeyser() const {
+    for (auto g : geysers_) {
+        bool taken = false;
+        for (auto u : Broodwar->getUnitsOnTile(g->getTilePosition()))
+            if (u->getType() == UnitTypes::Protoss_Assimilator) taken = true;
+        for (auto& w : watches_) if (w.type == UnitTypes::Protoss_Assimilator && w.anchor == g->getTilePosition()) taken = true;
+        if (!taken) return g;
+    }
+    return nullptr;
+}
+
 bool BuildExecutor::tryExecute(int action, std::string& why) {
     Player me = Broodwar->self();
+    const bool probe = probing();
+    if (endsOnFailure() && pending_.never.empty()) {
+        std::string never = impossible(action);
+        if (!never.empty() && !probe) { why = "fatal:" + never; return false; }
+        if (!never.empty()) { pending_.never = never; pending_.neverFrame = Broodwar->getFrameCount(); }
+    }
     if (upgradeOf(action) != UpgradeTypes::None) return tryUpgrade(upgradeOf(action), why);
     UnitType type = typeOf(action);
     if (type == UnitTypes::None) { why = "fatal:unknown action"; return false; }
 
-    if (pending_.retries > kMaxBuildRetries) { why = "fatal:command refused repeatedly (last: " + lastWhy_ + ")"; return false; }
+    if (pending_.retries > kMaxBuildRetries && !probe) { why = "fatal:command refused repeatedly (last: " + lastWhy_ + ")"; return false; }
 
     // 스타1은 건물 비용을 명령 때가 아니라 일꾼이 도착해 놓을 때 뺀다. 아직 놓이지 않은 건설 명령의 비용(미네랄·가스)을 예약해
     // 두지 않으면 같은 돈으로 두 번 명령하게 된다 (2026-11-08 실게임: 게이트 2개 명령에 1개만 지어짐).
     int reserved = 0, reservedGas = 0;
     for (auto& w : watches_) { reserved += w.type.mineralPrice(); reservedGas += w.type.gasPrice(); }
-    // 논리적으로 불가능한 명령(게이트 없이 질럿, 파일런 없이 인구 초과)은 돈이 모이기를 기다리지 않고 아래 검사에서 바로 끝낸다
-    const bool poor = me->minerals() - reserved - reserveMinerals_ < type.mineralPrice();
-    if (poor && !endsOnFailure()) { why = "minerals"; return false; }
+    if (me->minerals() - reserved - reserveMinerals_ < type.mineralPrice()) { why = "minerals"; return false; }
     if (type.gasPrice() > 0) {
         if (countAll(UnitTypes::Protoss_Assimilator) == 0 && !pendingOf(UnitTypes::Protoss_Assimilator)) {
             why = "fatal:needs gas (no assimilator)"; return false;
         }
         if (me->gas() - reservedGas - reserveGas_ < type.gasPrice()) { why = "gas"; return false; }
     }
+    // 검증 모드: 변화가 멎은 뒤에는 선행 건물과 전력 검사를 건너뛰고 게임에 직접 시도한다. 이 코드가 규칙을 잘못 알고 있어도 드러나게.
+    // 인구는 건너뛰지 않는다. 다른 유닛을 만드는 중에는 게임이 생산 줄에 받아 주기도 해서 "실행됨"으로 잘못 보인다. 게임의 인구 값이 늘기를 기다린다
+    const bool settled = probe && Broodwar->getFrameCount() - std::max(lastChangeFrame_, pending_.sinceFrame) > 100;
     if (type.supplyRequired() > 0 && !canAffordSupply(type)) {
         // 짓고 있는(명령만 내린 것 포함) 파일런이 모두 완성돼도 모자라면 영원히 불가능 → 즉시 실패
         int pylonsComing = countAll(UnitTypes::Protoss_Pylon) - countCompleted(UnitTypes::Protoss_Pylon);
@@ -1936,13 +2042,15 @@ bool BuildExecutor::tryExecute(int action, std::string& why) {
         int futureTotal = std::min(400, me->supplyTotal() + 16 * pylonsComing);  // BW 2배 단위, 최대 200
         int used = supplyInUse();
         if (me->supplyTotal() >= 400) { why = "fatal:supply maxed (200)"; return false; }  // 파일런으로 해결되지 않는다
-        if (used + type.supplyRequired() > futureTotal) { why = "fatal:supply impossible (need pylon)"; return false; }
+        // 시뮬레이터에서는 impossible() 이 판정한다(넥서스 인구 포함)
+        if (used + type.supplyRequired() > futureTotal && !endsOnFailure()) { why = "fatal:supply impossible (need pylon)"; return false; }
         why = "supply";
         return false;
     }
     // 선행 건물 (BWAPI requiredUnits). 짓는 중이거나 명령된 것이 있으면 기다리고, 아무것도 없으면 즉시 실패
     for (auto& kv : type.requiredUnits()) {
         UnitType req = kv.first;
+        if (settled) break;
         if (req == UnitTypes::Protoss_Nexus || req == UnitTypes::Protoss_Probe || req == UnitTypes::Protoss_Pylon) continue;
         if (countCompleted(req) >= 1) continue;
         bool queuedAhead = false;
@@ -1951,12 +2059,10 @@ bool BuildExecutor::tryExecute(int action, std::string& why) {
         why = std::string("fatal:requires ") + req.c_str();
         return false;
     }
-    if (type.requiresPsi() && countCompleted(UnitTypes::Protoss_Pylon) == 0) {
+    if (type.requiresPsi() && countCompleted(UnitTypes::Protoss_Pylon) == 0 && !settled) {
         why = (countAll(UnitTypes::Protoss_Pylon) || pendingOf(UnitTypes::Protoss_Pylon)) ? "pylon not complete" : "fatal:no pylon";
         return false;
     }
-
-    if (poor) { why = "minerals"; return false; }
 
     if (!type.isBuilding()) {
         Unit producer = nullptr;
@@ -2007,31 +2113,23 @@ bool BuildExecutor::tryExecute(int action, std::string& why) {
         anchor = findExpansion();
         if (!anchor.isValid()) { why = "fatal:no expansion site"; return false; }
     } else if (type == UnitTypes::Protoss_Assimilator) {
-        // 아직 어시밀레이터가 없는 본진 간헐천 위에 짓는다
-        Unit target = nullptr;
-        for (auto g : geysers_) {
-            bool taken = false;
-            for (auto u : Broodwar->getUnitsOnTile(g->getTilePosition()))
-                if (u->getType() == UnitTypes::Protoss_Assimilator) taken = true;
-            for (auto& w : watches_) if (w.type == UnitTypes::Protoss_Assimilator && w.anchor == g->getTilePosition()) taken = true;
-            if (!taken) { target = g; break; }
-        }
+        Unit target = freeGeyser();
         if (!target) { why = "fatal:no free geyser"; return false; }
         anchor = target->getTilePosition();
     } else {
         Unit pylon = nullptr;
         for (auto u : myUnits()) if (u->getType() == UnitTypes::Protoss_Pylon && u->isCompleted()) { pylon = u; break; }
-        if (!pylon) { why = "pylon not complete"; return false; }
-        anchor = pylon->getTilePosition();
+        if (!pylon && !settled) { why = "pylon not complete"; return false; }
+        anchor = pylon ? pylon->getTilePosition() : mainNexus_->getTilePosition();
     }
     Unit builder = nullptr;
     TilePosition tile;
     int before = countAll(type);
     int frameNow = Broodwar->getFrameCount();
     auto cool = placeFailFrame_.find(type.getID());
-    if (cool != placeFailFrame_.end() && frameNow - cool->second < 24) { why = "no build tile (cooldown)"; return false; }
+    if (cool != placeFailFrame_.end() && frameNow - cool->second < (settled ? 240 : 24)) { why = "no build tile (cooldown)"; return false; }
     if (!issueBuild(type, anchor, builder, tile, why)) {
-        if (why == "no build tile") placeFailFrame_[type.getID()] = frameNow;
+        if (why == "no build tile" || settled) placeFailFrame_[type.getID()] = frameNow;
         if (why == "no build tile" && type.requiresPsi()) {
             // 전력 범위 안에 자리가 없다: 오고 있는 파일런이 없으면 기다려도 안 풀린다 → 파일런 필요를 바로 알린다
             int coming = countAll(UnitTypes::Protoss_Pylon) - countCompleted(UnitTypes::Protoss_Pylon);
@@ -2126,7 +2224,9 @@ bool BuildExecutor::issueBuild(UnitType type, TilePosition anchor, Unit& builder
     if (tile == TilePositions::Invalid) { why = "no build tile"; return false; }
     if (!builder->build(type, tile)) {
         why = "build refused: " + std::string(Broodwar->getLastError().c_str());
-        if (type != UnitTypes::Protoss_Assimilator && type != UnitTypes::Protoss_Nexus) badTiles_.insert(tile.x * 10000 + tile.y);
+        // 검증 모드에서 선행 건물이 없어 거부된 것은 자리 탓이 아니다
+        bool tileFault = !probing() || Broodwar->getLastError() == Errors::Unbuildable_Location;
+        if (tileFault && type != UnitTypes::Protoss_Assimilator && type != UnitTypes::Protoss_Nexus) badTiles_.insert(tile.x * 10000 + tile.y);
         return false;
     }
     builderOut = builder;

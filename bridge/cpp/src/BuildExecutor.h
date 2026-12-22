@@ -70,6 +70,10 @@ private:
     void assignMinerals();
     void autoMine();
     bool tryExecute(int action, std::string& why);
+    std::string impossible(int action) const;  // 논리적으로 불가능한 이유. 가능하거나 모르면 빈 글
+    BWAPI::Unit freeGeyser() const;
+    int mineralsReachable() const;             // 쓸 수 있는 미네랄 + 기지 둘레에 남은 미네랄
+    int pylonsComing() const;                  // 짓는 중이거나 명령만 내린 파일런
     bool canAffordSupply(BWAPI::UnitType t) const;
     int queuedSupply() const;     // 큐에서 대기 중(생산 전)인 유닛의 인구 (BW 2배 단위)
     int supplyInUse() const;      // supplyUsed() + queuedSupply()
@@ -117,6 +121,8 @@ private:
         int sinceFrame = 0;
         int untilFrame = 0;        // action 8(대기): 이 프레임이 되면 관측을 돌려준다
         int retries = 0;
+        std::string never;         // 검증 모드: 논리 규칙이 불가능하다고 본 이유와 그 프레임
+        int neverFrame = -1;
         bool awaitingEnd = false;  // 목표 수째 질럿 명령을 내렸다. 완성(종료 프레임)까지 응답을 미룬다
     } pending_;
     // 내려진 건설 명령의 감시. 응답은 명령 시점에 이미 보냈고(SC2 로그와 같은 규약), 여기서는
@@ -222,6 +228,11 @@ private:
     // accepted=false, done=true 로 끝낸다. -1 이면 가장 긴 생산·건설 시간의 1.5배(OpenBW 기본), 0 이면 끔(1.16.1 기본)
     int noChangeFrames_ = 0;
     bool endsOnFailure() const { return noChangeFrames_ != 0 && !live_; }
+    // 논리 규칙(impossible). BUILD_EXEC_LOGIC=0 이면 검증 모드: 규칙은 기록만 하고 명령은 게임에 계속 시도한다 (tools/verify_logic.py)
+    bool logic_ = true;
+    bool probing() const { return endsOnFailure() && !logic_; }
+    mutable int roomFrame_ = -1;    // 자리 검사는 비싸서 24프레임마다 한 번만 한다
+    mutable bool noRoom_ = false;
     bool ended_ = false;        // 이 판은 끝났다(목표 달성 또는 실패). 다음 reset 까지 명령을 받지 않는다
     int lastChangeFrame_ = 0;
     std::vector<int> lastProgress_;
