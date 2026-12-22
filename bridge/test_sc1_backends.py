@@ -82,7 +82,8 @@ def test_failures(name):
         seq = [0, 0, 1] + [2] * 6
         obs = play(env, 5, seq)
         waited = obs[-1].frame - obs[-2].frame
-        check(f"{name}: 게이트 놓을 자리가 없으면 바로 종료", refused(obs, seq, "no powered space") and waited <= 2, f"{obs[-1].error}, {waited}프레임 뒤")
+        check(f"{name}: 게이트 놓을 자리가 없으면 변화 없는 시간으로 종료", refused(obs, seq, "no change for 1350 frames (waiting: no build tile") and waited >= 1350,
+              f"{obs[-1].error}, {waited}프레임 뒤")
         env.reset(5)
         first, waited, after = env.step(0), env.step(8, frames=900), env.step(1)
         check(f"{name}: 행동 8 은 기다리기만 함", waited.accepted and not waited.done and waited.frame == first.frame + 901
@@ -95,12 +96,34 @@ def test_failures(name):
         check(f"{name}: 변화가 없으면 종료", refused(obs, [1], "no change for 100 frames") and obs[-1].frame == 100, (obs[-1].error, obs[-1].frame))
 
 
+def test_available(name):
+    """지금 고를 수 있는 명령 목록. 게이트가 없으면 질럿은 목록에 없어야 한다."""
+    basic = lambda o, k: [a for a in o.extra[k] if a in (0, 1, 2, 3)]  # noqa: E731
+    with make_env(name) as env:
+        o = env.reset(5)
+        check(f"{name}: 시작하면 일꾼만 바로, 파일런은 기다려서 가능, 게이트·질럿은 불가", (basic(o, "available"), basic(o, "ready")) == ([0, 1], [0]),
+              (basic(o, "available"), basic(o, "ready")))
+        seen = [basic(o, "available")] + [basic(env.step(a), "available") for a in (0, 0, 1, 2)]
+        check(f"{name}: 파일런을 지으면 게이트, 게이트를 지으면 질럿이 생김", seen == [[0, 1]] * 3 + [[0, 1, 2], [0, 1, 2, 3]], seen)
+        full = play(env, 5, [0] * 5)[-1]
+        check(f"{name}: 인구가 차면 일꾼이 빠지고 파일런만 남음", basic(full, "available") == [1], basic(full, "available"))
+        # 한 판을 따라가며: 고른 명령은 늘 목록에 있고, ready 면 바로 실행되고 아니면 기다린다
+        bad, o = [], env.reset(5)
+        for i, a in enumerate(N5):
+            before, o = o, env.step(a)
+            quick = (o.frame if o.end_frame is None else before.frame) - before.frame <= 1
+            if a not in before.extra["available"] or o.end_frame is None and (a in before.extra["ready"]) != quick:
+                bad.append((i, a, before.frame, o.frame, before.extra["ready"]))
+        check(f"{name}: 한 판 내내 목록과 실제 실행이 같음", not bad and o.done, bad or "")
+        check(f"{name}: 끝난 판에는 가능한 명령이 없음", o.extra["available"] == o.extra["ready"] == [])
+
+
 def test_openbw_logic():
     """논리 규칙을 게임 시간 10분으로 검증하는 도구의 일부를 돌린다. 전체는 tools/verify_logic.py."""
     cases = [([], 2), ([], 3), ([1], 3), ([0] * 5, 0), ([0] * 5 + [1], 0), ([0, 0, 1] + [2] * 5, 2), ([1, 5], 5), ([1, 2], 7),
              ([0] * 5 + [4], 0),                                        # 넥서스도 인구를 준다
              ([0] * 4 + [1, 2, 5, 6, 10], 11)]                          # 시타델이 파일런과 겹친 자리를 골라 영영 안 지어지던 것
-    want = ["불가능"] * 4 + ["가능"] + ["불가능"] * 3 + ["가능"] * 2
+    want = ["불가능"] * 4 + ["가능", "논외"] + ["불가능"] * 2 + ["가능"] * 2
     rows = verify_logic.run("sc1-openbw", cases, 14400, 5)
     bad = [(verify_logic.short(r[0]), r[1], r[2], r[6]) for r, w in zip(rows, want) if r[2] != w]
     check(f"논리 규칙 {len(cases)}가지가 10분 검증과 맞음", not bad, bad or "")
@@ -160,9 +183,11 @@ if __name__ == "__main__":
     if "python" in which:
         test_config()
         test_failures("sc1-python")
+        test_available("sc1-python")
     if "openbw" in which:
         test_openbw()
         test_failures("sc1-openbw")
+        test_available("sc1-openbw")
         test_openbw_logic()
         test_openbw_repeat()
     print("실패", fails)

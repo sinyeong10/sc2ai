@@ -6,6 +6,7 @@
 어떤 상황(앞선 명령열)에서 명령 하나를 더 시키고, 규칙을 끈 채(logic=False) 실행될 때까지 기다린다. 적은 아무것도 하지 않는다.
   - 유닛·건물·생산이 10분 동안 하나도 바뀌지 않으면 그 명령은 그 상황에서 불가능하다 → 규칙이 있어야 한다
   - 실행되면 가능하다 → 규칙이 막으면 안 된다
+"논외"는 파일런 둘레에 자리가 없어 못 짓는 경우다. 규칙에 넣지 않기로 했으므로 세기만 한다.
 "오판"(막았는데 실행됨)과 "빠짐"(10분 동안 안 되는데 규칙이 없음)이 하나라도 있으면 실패로 끝난다.
 """
 import argparse
@@ -81,13 +82,25 @@ def probe(env, prefix, action, stuck):
         obs = env.step(a)
         if obs.done:
             stuck.add(tuple(prefix[:n]))
+            if "no build tile" in obs.error and obs.extra.get("logic") is None:
+                return "논외", None, None, None, f"{n}번째 {NAMES[a]} 에서: {obs.error}"
             if obs.extra.get("logic") is None:            # 막혔는데 규칙이 없다
                 return "빠짐", None, None, None, f"{n}번째 {NAMES[a]} 에서: {obs.error}"
             return "앞에서 막힘", None, None, None, f"{n}번째 {NAMES[a]} 에서: {obs.extra['logic']}"
-    at = obs.frame
+    at, listed, ready = obs.frame, action in obs.extra["available"], action in obs.extra["ready"]
     obs = env.step(action)
     rule, when = obs.extra.get("logic"), obs.extra.get("logic_frame")
     delay = None if when is None else max(0, when - at)
+    waited = obs.frame - at
+    if not obs.accepted and rule is None and "no build tile" in (obs.error or ""):
+        stuck.add((*prefix, action))
+        return ("목록 오류" if ready else "논외"), rule, delay, waited, obs.error
+    if obs.accepted and not listed:
+        return "목록 오류", rule, delay, waited, "실행되는데 available 에 없음"
+    if obs.accepted and ready != (waited <= 1):
+        return "목록 오류", rule, delay, waited, "ready 인데 기다림" if ready else "ready 가 아닌데 바로 실행됨"
+    if not obs.accepted and listed and (delay or 0) <= 1:
+        return "목록 오류", rule, delay, waited, "실행되지 않는데 available 에 있음"
     if obs.accepted:
         return ("오판" if rule else "가능"), rule, delay, obs.frame - at, None
     if "no change for" not in (obs.error or ""):
@@ -159,8 +172,8 @@ def main():
     for p, act, kind, *_, err in rows:
         if kind == "앞에서 막힘" and err and "basic" not in sets:
             print(f"[시도 못 함] {short(p)} → {NAMES[act]} | {err}")
-    bad = [r for r in rows if r[2] in ("오판", "빠짐", "기타")]
-    for kind in ("오판", "빠짐", "기타"):
+    bad = [r for r in rows if r[2] in ("오판", "빠짐", "목록 오류", "기타")]
+    for kind in ("오판", "빠짐", "목록 오류", "기타"):
         for p, act, k, rule, delay, waited, err in bad:
             if k == kind:
                 print(f"[{kind}] {short(p)} → {NAMES[act]} | 규칙: {rule} ({delay}프레임 뒤) | {waited}프레임 기다림 | {err}")

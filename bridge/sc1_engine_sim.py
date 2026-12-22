@@ -234,13 +234,28 @@ class EngineSim:
             return "supply maxed (200)" if total >= 200 else "supply impossible (need pylon)"
         if a == 3 and not self.n_gate:
             return "requires Protoss_Gateway"
-        if a == 2:
-            if not self.n_pylon:
-                return "no pylon"
-            ready = sum(1 for c in self.pylons if c <= t)
-            if ready == self.n_pylon and self.n_gate >= self.F.gateway_room[min(ready, len(self.F.gateway_room)) - 1]:
-                return "no powered space (need pylon)"
-        return None
+        if a == 2 and not self.n_pylon:
+            return "no pylon"
+        return None                                       # 파일런 둘레에 자리가 없는 경우는 논외로 둔다. 변화 없는 시간으로 끝난다
+
+    def available(self):
+        """지금 고를 수 있는 명령: 시키면 실행된다(필요하면 기다린다). 게이트가 없으면 질럿은 들어가지 않는다."""
+        if self.end is not None or self.stopped is not None:
+            return []
+        return [a for a in ACTIONS if self.impossible(a, max(self.t, 0)) is None]
+
+    def ready(self):
+        """available 중 기다림 없이 바로 다음 프레임에 실행되는 명령."""
+        out, t = [], self.t + 1
+        for a in self.available():
+            supply = UNITS[ACTIONS[a]]["supply_required"]
+            if self.minerals + TRIP * len(self.patch) < COST[a] or supply and self.used + supply > self.cap_at(t):
+                continue
+            s = self.copy()
+            s._advance(t)
+            if s.minerals >= COST[a] and s._issue(a, t):
+                out.append(a)
+        return out
 
     def step(self, a):
         """명령 a 를 실행하고 실행 프레임을 돌려준다. 동작하지 않으면 None 이고 판이 끝나며 error 에 이유가 남는다.
@@ -258,7 +273,8 @@ class EngineSim:
         while True:                                       # 조건은 사건이 있을 때만 바뀐다. 일꾼이 있는 한 사건은 늘 남아 있다
             limit = max(self.changed, asked) + F.no_change
             if t >= limit:
-                return self._refuse(f"no change for {F.no_change} frames", _ceil(limit))
+                full = a == 2 and self.pylons and self.n_gate >= F.gateway_room[min(len(self.pylons), len(F.gateway_room)) - 1]
+                return self._refuse(f"no change for {F.no_change} frames" + (" (waiting: no build tile)" if full else ""), _ceil(limit))
             self._advance(t)
             why = self.impossible(a, t)
             if why and F.logic:
@@ -420,7 +436,8 @@ class EngineBackend(BuildEnv):
         waiting += sum(max(sum(1 for c in q if c > t) - 1, 0) for _, q in s.gates) * UNITS["zealot"]["supply_required"]
         state = [int(s.minerals + held), 0, int(s.used - waiting), int(s.cap_at(t)), len(s.patch), 1, 0, placed, made, t]
         extra = {"map": self.profile.map, "start_player": self.info["start_player"], "gateways_ready": ready,
-                 "pylons_ready": sum(1 for c in s.pylons if c <= t), "zealots_in_production": len(s.making) - made}
+                 "pylons_ready": sum(1 for c in s.pylons if c <= t), "zealots_in_production": len(s.making) - made,
+                 "available": s.available() if accepted else [], "ready": s.ready() if accepted else []}
         if s.never:
             extra["logic"], extra["logic_frame"] = s.never
         return Obs(t, t, state, accepted, s.end is not None or s.stopped is not None, s.end, None if accepted else s.error, extra)

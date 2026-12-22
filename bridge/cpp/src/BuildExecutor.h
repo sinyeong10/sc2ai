@@ -70,6 +70,8 @@ private:
     void assignMinerals();
     void autoMine();
     bool tryExecute(int action, std::string& why);
+    bool readyNow(int action) const;           // 기다림 없이 바로 실행되는가
+    bool hasRoom(BWAPI::UnitType type) const;  // 전력이 닿는 자리가 있는가
     std::string impossible(int action) const;  // 논리적으로 불가능한 이유. 가능하거나 모르면 빈 글
     BWAPI::Unit freeGeyser() const;
     int mineralsReachable() const;             // 쓸 수 있는 미네랄 + 기지 둘레에 남은 미네랄
@@ -231,8 +233,7 @@ private:
     // 논리 규칙(impossible). BUILD_EXEC_LOGIC=0 이면 검증 모드: 규칙은 기록만 하고 명령은 게임에 계속 시도한다 (tools/verify_logic.py)
     bool logic_ = true;
     bool probing() const { return endsOnFailure() && !logic_; }
-    mutable int roomFrame_ = -1;    // 자리 검사는 비싸서 24프레임마다 한 번만 한다
-    mutable bool noRoom_ = false;
+    mutable std::map<int, std::pair<int, bool>> room_;  // 건물 유형 -> (검사한 프레임, 자리 있음). 비싸서 24프레임마다 한 번만 한다
     bool ended_ = false;        // 이 판은 끝났다(목표 달성 또는 실패). 다음 reset 까지 명령을 받지 않는다
     int lastChangeFrame_ = 0;
     std::vector<int> lastProgress_;

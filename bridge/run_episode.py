@@ -20,6 +20,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from env import make_env, run_sequence  # noqa: E402
 
 ACTION_NAMES = {0: "일꾼", 1: "파일런", 2: "게이트", 3: "질럿", 9: "종료"}
+TECH_NAMES = {4: "넥서스", 5: "가스", 6: "코어", 7: "드라군", 10: "시타델", 11: "기록보관소", 12: "하이템플러", 13: "다크템플러",
+              14: "포지", 15: "공업", 16: "방업", 17: "쉴드업"}
 
 
 def fmt_obs(o):
@@ -29,6 +31,14 @@ def fmt_obs(o):
         fields.append(f"미네랄 {st[0]:>5}  인구 {st[2]}/{st[3]}  일꾼 {st[4]}  게이트 {st[7]}  질럿 {st[8]}")
     return (f"frame {getattr(o, 'frame', None)!s:>6}  accepted={getattr(o, 'accepted', None)}  "
             f"done={getattr(o, 'done', None)}  " + "  ".join(fields))
+
+
+def fmt_choices(o):
+    """지금 고를 수 있는 명령(괄호 안은 기다려야 하는 것). 실행기가 알려 주지 않으면 빈 글."""
+    names, extra = {**ACTION_NAMES, **TECH_NAMES}, o.extra
+    if "available" not in extra or o.done:
+        return ""
+    return "  가능: " + " ".join(names[a] if a in extra["ready"] else f"({names[a]})" for a in extra["available"])
 
 
 def main():
@@ -56,7 +66,7 @@ def main():
         print(f"=== run {run + 1}/{args.repeat}  backend={args.backend}  target={args.target}  seq={seq}")
         for a, o in zip([None] + seq, obs):
             name = "reset" if a is None else f"{a} {ACTION_NAMES.get(a, '?')}"
-            print(f"  {name:<10} {fmt_obs(o)}")
+            print(f"  {name:<10} {fmt_obs(o)}{fmt_choices(o)}")
             if log:
                 rec = {"run": run, "action": a, "obs": dataclasses.asdict(o) if dataclasses.is_dataclass(o) else vars(o)}
                 log.write(json.dumps(rec, ensure_ascii=False) + "\n")

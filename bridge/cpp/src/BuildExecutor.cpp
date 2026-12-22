@@ -167,7 +167,7 @@ void BuildExecutor::onStart() {
     noChangeFrames_ = std::atoi(envOr("BUILD_EXEC_NO_CHANGE_FRAMES", "0").c_str());
 #endif
     logic_ = envOr("BUILD_EXEC_LOGIC", "1") != "0";
-    roomFrame_ = -1;
+    room_.clear();
     ended_ = false;
     lastChangeFrame_ = 0;
     lastProgress_.clear();
@@ -667,7 +667,7 @@ void BuildExecutor::handleMessage(const std::string& line) {
         pending_.type = "step";
         pending_.action = action;
         pending_.sinceFrame = Broodwar->getFrameCount();
-        roomFrame_ = -1;
+        room_.clear();
         lastWaitFrame_ = pending_.sinceFrame;
     } else if (type == "stop") {
         pending_ = Pending();
@@ -1323,6 +1323,16 @@ std::string BuildExecutor::obsJson(int id, bool accepted, bool done, int endFram
         else if (bw.type == UnitTypes::Protoss_Gateway) gatesPending.push_back(frame - bw.issuedFrame);
     }
     mj::Writer ex;
+    if (endsOnFailure()) {
+        // 지금 고를 수 있는 명령. available: 시키면 실행된다(필요하면 기다린다). ready: 기다림 없이 바로 실행된다
+        std::vector<int> available, ready;
+        for (int a = 0; a <= 17 && !done && !ended_; ++a) {
+            if (!knownAction(a)) continue;
+            if (impossible(a).empty()) available.push_back(a);
+            if (readyNow(a)) ready.push_back(a);
+        }
+        ex.key("available").intArray(available).key("ready").intArray(ready);
+    }
     if (probing() && !pending_.never.empty()) ex.key("logic").value(pending_.never).key("logic_frame").value(pending_.neverFrame);
     ex.key("gateways_ready").value(countCompleted(UnitTypes::Protoss_Gateway))
       .key("pylons_ready").value(countCompleted(UnitTypes::Protoss_Pylon))
@@ -1975,22 +1985,64 @@ std::string BuildExecutor::impossible(int action) const {
     if (mineralsReachable() < type.mineralPrice()) return "minerals exhausted";
     if (type == UnitTypes::Protoss_Assimilator && !freeGeyser()) return "no free geyser";
     if (type == UnitTypes::Protoss_Nexus && !findExpansion().isValid()) return "no expansion site";
-    if (type.requiresPsi() && pylonsComing() == 0) {
-        // 전력이 닿는 곳에 자리가 없고 오고 있는 파일런도 없다. 가장 느슨한 기준(길막 무시)으로 찾는다
-        int now = Broodwar->getFrameCount();
-        if (roomFrame_ < 0 || now - roomFrame_ >= 24) {
-            Unit builder = nullptr;
-            for (auto u : myUnits()) if (u->getType().isWorker() && u->isCompleted()) { builder = u; break; }
-            bool found = false;
-            for (auto u : myUnits())
-                if (!found && u->getType() == UnitTypes::Protoss_Pylon && u->isCompleted())
-                    found = findBuildTile(type, u->getTilePosition(), 16, builder, 2).isValid();
-            noRoom_ = !found;
-            roomFrame_ = now;
-        }
-        if (noRoom_) return "no powered space (need pylon)";
-    }
+    // 파일런 둘레에 자리가 없는 경우는 논외로 둔다(2026-12-22 사용자 결정). 변화 없는 시간으로 끝난다
     return "";
+}
+
+// 완성된 파일런의 전력이 닿는 곳에 자리가 있는가. 가장 느슨한 기준(길막 무시)으로 찾는다
+bool BuildExecutor::hasRoom(UnitType type) const {
+    int now = Broodwar->getFrameCount();
+    auto it = room_.find(type.getID());
+    if (it != room_.end() && now - it->second.first < 24) return it->second.second;
+    Unit builder = nullptr;
+    for (auto u : myUnits()) if (u->getType().isWorker() && u->isCompleted()) { builder = u; break; }
+    bool found = false;
+    for (auto u : myUnits())
+        if (!found && u->getType() == UnitTypes::Protoss_Pylon && u->isCompleted())
+            found = findBuildTile(type, u->getTilePosition(), 16, builder, 2).isValid();
+    room_[type.getID()] = {now, found};
+    return found;
+}
+
+// 지금 시키면 기다림 없이 실행되는가. tryExecute 가 보는 조건을 명령은 내리지 않고 확인한다
+bool BuildExecutor::readyNow(int action) const {
+    if (!impossible(action).empty()) return false;
+    Player me = Broodwar->self();
+    int minerals = me->minerals() - reserveMinerals_, gas = me->gas() - reserveGas_;
+    for (auto& w : watches_) { minerals -= w.type.mineralPrice(); gas -= w.type.gasPrice(); }
+    UpgradeType up = upgradeOf(action);
+    if (up != UpgradeTypes::None) {
+        int next = me->getUpgradeLevel(up) + 1;
+        UnitType req = up.whatsRequired(next);
+        if (me->isUpgrading(up) || minerals < up.mineralPrice(next) || gas < up.gasPrice(next)) return false;
+        if (req != UnitTypes::None && countCompleted(req) == 0) return false;
+        for (auto u : myUnits())
+            if (u->getType() == up.whatUpgrades() && u->isCompleted() && u->isPowered() && !u->isUpgrading() && !u->isResearching()) return true;
+        return false;
+    }
+    UnitType type = typeOf(action);
+    if (minerals < type.mineralPrice() || gas < type.gasPrice()) return false;
+    if (type.supplyRequired() > 0 && !canAffordSupply(type)) return false;
+    for (auto& kv : type.requiredUnits()) {
+        UnitType req = kv.first;
+        if (req == UnitTypes::Protoss_Nexus || req == UnitTypes::Protoss_Probe || req == UnitTypes::Protoss_Pylon) continue;
+        if (countCompleted(req) == 0) return false;
+    }
+    if (type == UnitTypes::Protoss_Probe) {
+        for (auto u : myUnits()) if (u->getType() == UnitTypes::Protoss_Nexus && u->isCompleted() && u->getTrainingQueue().size() < 5) return true;
+        return false;
+    }
+    if (!type.isBuilding()) {
+        Unit gate = pickGateway();
+        return gate && gate->getTrainingQueue().size() < 5;
+    }
+    if (type.requiresPsi() && (countCompleted(UnitTypes::Protoss_Pylon) == 0 || !hasRoom(type))) return false;
+    TilePosition near = mainNexus_ ? mainNexus_->getTilePosition() : TilePositions::Origin;
+    if (type == UnitTypes::Protoss_Nexus) near = findExpansion();
+    else if (type == UnitTypes::Protoss_Assimilator) near = freeGeyser()->getTilePosition();
+    Unit builder = pickBuilder(near);
+    if (!builder) return false;
+    return type != UnitTypes::Protoss_Nexus || Broodwar->canBuildHere(near, type, builder, true);  // 멀티 자리를 아직 못 봤으면 정찰부터 한다
 }
 
 // 아직 어시밀레이터가 없는(명령도 안 낸) 본진 간헐천
@@ -2135,7 +2187,7 @@ bool BuildExecutor::tryExecute(int action, std::string& why) {
             int coming = countAll(UnitTypes::Protoss_Pylon) - countCompleted(UnitTypes::Protoss_Pylon);
             for (auto& w : watches_) if (w.type == UnitTypes::Protoss_Pylon) ++coming;
             for (auto& r : requests_) if (r.state == "queued" && r.action == 1) ++coming;
-            if (coming == 0) { why = "fatal:no powered space (need pylon)"; return false; }
+            if (coming == 0 && !endsOnFailure()) { why = "fatal:no powered space (need pylon)"; return false; }
         }
         if (why != "scouting expansion site" && why != "waiting expansion site clear") ++pending_.retries;  // 정찰·비킴 대기는 실패로 세지 않는다
         return false;
