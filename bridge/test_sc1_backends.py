@@ -97,23 +97,34 @@ def test_failures(name):
 
 
 def test_available(name):
-    """지금 고를 수 있는 명령 목록. 게이트가 없으면 질럿은 목록에 없어야 한다."""
-    basic = lambda o, k: [a for a in o.extra[k] if a in (0, 1, 2, 3)]  # noqa: E731
+    """지금 고를 수 있는 명령: 완성된 건물과 인구로 정한다. 돈은 따지지 않는다."""
+    has_nexus = name == "sc1-openbw"                           # sc1-python 에는 넥서스 명령이 없다
+    def listed(o):                                             # 가스·테크를 뺀 기본 명령
+        return [a for a in o.extra["available"] if a in (0, 1, 2, 3, 4)]
+    nexus = [4] if has_nexus else []
     with make_env(name) as env:
-        o = env.reset(5)
-        check(f"{name}: 시작하면 일꾼만 바로, 파일런은 기다려서 가능, 게이트·질럿은 불가", (basic(o, "available"), basic(o, "ready")) == ([0, 1], [0]),
-              (basic(o, "available"), basic(o, "ready")))
-        seen = [basic(o, "available")] + [basic(env.step(a), "available") for a in (0, 0, 1, 2)]
-        check(f"{name}: 파일런을 지으면 게이트, 게이트를 지으면 질럿이 생김", seen == [[0, 1]] * 3 + [[0, 1, 2], [0, 1, 2, 3]], seen)
-        full = play(env, 5, [0] * 5)[-1]
-        check(f"{name}: 인구가 차면 일꾼이 빠지고 파일런만 남음", basic(full, "available") == [1], basic(full, "available"))
-        # 한 판을 따라가며: 고른 명령은 늘 목록에 있고, ready 면 바로 실행되고 아니면 기다린다
+        o = env.reset(8)
+        check(f"{name}: 처음에는 일꾼·파일런·넥서스", listed(o) == [0, 1] + nexus and o.extra["ready"] == [0], (o.extra["available"], o.extra["ready"]))
+        o = play(env, 8, [0] * 5)[-1]
+        check(f"{name}: 인구가 가득 차면 파일런·넥서스", listed(o) == [1] + nexus, o.extra["available"])
+        o = env.step(1)
+        check(f"{name}: 파일런을 짓는 동안은 그대로", listed(o) == [1] + nexus, o.extra["available"])
+        o = env.step(8, frames=700)
+        check(f"{name}: 파일런이 완성되면 일꾼과 게이트가 추가", listed(o) == [0, 1, 2] + nexus, o.extra["available"])
+        o = env.step(2)
+        check(f"{name}: 게이트를 짓는 동안은 질럿이 없음", listed(o) == [0, 1, 2] + nexus, o.extra["available"])
+        o = env.step(8, frames=1200)
+        check(f"{name}: 게이트가 완성되고 인구가 남으면 질럿이 추가", listed(o) == [0, 1, 2, 3] + nexus, o.extra["available"])
+        for _ in range(4):
+            o = env.step(3)
+        check(f"{name}: 인구가 다시 차면 일꾼과 질럿이 빠짐", listed(o) == [1, 2] + nexus, o.extra["available"])
+        # 한 판을 따라가며: ready 면 바로 실행되고 아니면 기다린다. 목록에 없던 것이 바로 실행되면 안 된다
         bad, o = [], env.reset(5)
-        for i, a in enumerate(N5):
+        for i, a in enumerate(N5[:-1]):
             before, o = o, env.step(a)
-            quick = (o.frame if o.end_frame is None else before.frame) - before.frame <= 1
-            if a not in before.extra["available"] or o.end_frame is None and (a in before.extra["ready"]) != quick:
+            if (a in before.extra["ready"]) != (o.frame - before.frame <= 1) or not set(before.extra["ready"]) <= set(before.extra["available"]):
                 bad.append((i, a, before.frame, o.frame, before.extra["ready"]))
+        o = env.step(3)
         check(f"{name}: 한 판 내내 목록과 실제 실행이 같음", not bad and o.done, bad or "")
         check(f"{name}: 끝난 판에는 가능한 명령이 없음", o.extra["available"] == o.extra["ready"] == [])
 

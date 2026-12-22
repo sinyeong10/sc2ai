@@ -70,6 +70,7 @@ private:
     void assignMinerals();
     void autoMine();
     bool tryExecute(int action, std::string& why);
+    bool availableNow(int action) const;       // 지금 완성된 건물과 인구로 고를 수 있는가 (자원은 따지지 않는다)
     bool readyNow(int action) const;           // 기다림 없이 바로 실행되는가
     bool hasRoom(BWAPI::UnitType type) const;  // 전력이 닿는 자리가 있는가
     std::string impossible(int action) const;  // 논리적으로 불가능한 이유. 가능하거나 모르면 빈 글

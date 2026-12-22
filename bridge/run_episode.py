@@ -34,7 +34,7 @@ def fmt_obs(o):
 
 
 def fmt_choices(o):
-    """지금 고를 수 있는 명령(괄호 안은 기다려야 하는 것). 실행기가 알려 주지 않으면 빈 글."""
+    """지금 고를 수 있는 명령(괄호 안은 자원 등을 기다려야 하는 것). 실행기가 알려 주지 않으면 빈 글."""
     names, extra = {**ACTION_NAMES, **TECH_NAMES}, o.extra
     if "available" not in extra or o.done:
         return ""

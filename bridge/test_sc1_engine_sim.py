@@ -111,6 +111,24 @@ def test_logic():
     check(f"논리 규칙이 10분 검증과 맞음 ({len(rows)}가지)", not bad and kinds.count("불가능") > 50 and kinds.count("가능") > 500, bad[:3] or "")
 
 
+def test_commands():
+    """가능한 명령 집합이 OpenBW 실측(data/sc1_commands.json)과 같다. 이 시뮬레이터가 다루는 0~3 만 본다."""
+    data = json.loads((ROOT / "data" / "sc1_commands.json").read_text(encoding="utf-8"))
+    bad = []
+    with make_env("sc1-python") as env:
+        for row in data["rows"]:
+            if not set(row["buildings"]) <= {1, 2}:
+                continue
+            for key, more in (("commands", 0), ("commands_supply_full", 10 if row["buildings"] else 2)):
+                env.reset(99)
+                for a in [0] * 3 + row["buildings"] + [0] * more:
+                    env.step(a)
+                got, want = env.step(8, frames=1900).extra["available"], [a for a in row[key] if a in es.ACTIONS]
+                if got != want:
+                    bad.append((row["buildings"], key, got, want))
+    check("가능한 명령 집합이 OpenBW 실측과 같음", not bad, bad or "")
+
+
 def test_accuracy(F):
     """OpenBW 로 미리 돌려 둔 판과 비교한다. 자료를 만드는 데 쓰지 않은 명령열이다 (data/sc1_openbw_check.jsonl)."""
     rows = [json.loads(x) for x in (ROOT / "data" / "sc1_openbw_check.jsonl").read_text(encoding="utf-8").splitlines()]
@@ -144,6 +162,7 @@ if __name__ == "__main__":
     test_env()
     test_no_change(F)
     test_logic()
+    test_commands()
     test_accuracy(F)
     test_search(F)
     test_loss()

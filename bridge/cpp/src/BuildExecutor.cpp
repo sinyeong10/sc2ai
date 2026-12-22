@@ -1324,11 +1324,11 @@ std::string BuildExecutor::obsJson(int id, bool accepted, bool done, int endFram
     }
     mj::Writer ex;
     if (endsOnFailure()) {
-        // 지금 고를 수 있는 명령. available: 시키면 실행된다(필요하면 기다린다). ready: 기다림 없이 바로 실행된다
+        // 지금 고를 수 있는 명령. available: 완성된 건물과 인구로 가능하다(자원은 모일 때까지 기다린다). ready: 바로 실행된다
         std::vector<int> available, ready;
         for (int a = 0; a <= 17 && !done && !ended_; ++a) {
             if (!knownAction(a)) continue;
-            if (impossible(a).empty()) available.push_back(a);
+            if (availableNow(a)) available.push_back(a);
             if (readyNow(a)) ready.push_back(a);
         }
         ex.key("available").intArray(available).key("ready").intArray(ready);
@@ -2004,39 +2004,55 @@ bool BuildExecutor::hasRoom(UnitType type) const {
     return found;
 }
 
-// 지금 시키면 기다림 없이 실행되는가. tryExecute 가 보는 조건을 명령은 내리지 않고 확인한다
-bool BuildExecutor::readyNow(int action) const {
+// 지금 고를 수 있는 명령인가: 필요한 건물이 완성돼 있고, 인구가 남고, 만들 건물의 생산 줄이 비어 있다. 자원은 따지지 않는다.
+// 짓는 중인 것은 아직 없는 것으로 본다: 파일런이 완성돼야 게이트가, 게이트가 완성돼야 질럿이 들어온다
+bool BuildExecutor::availableNow(int action) const {
     if (!impossible(action).empty()) return false;
     Player me = Broodwar->self();
-    int minerals = me->minerals() - reserveMinerals_, gas = me->gas() - reserveGas_;
-    for (auto& w : watches_) { minerals -= w.type.mineralPrice(); gas -= w.type.gasPrice(); }
+    auto gasFlows = [&](int price) { return me->gas() >= price || countCompleted(UnitTypes::Protoss_Assimilator) > 0; };
     UpgradeType up = upgradeOf(action);
     if (up != UpgradeTypes::None) {
         int next = me->getUpgradeLevel(up) + 1;
         UnitType req = up.whatsRequired(next);
-        if (me->isUpgrading(up) || minerals < up.mineralPrice(next) || gas < up.gasPrice(next)) return false;
-        if (req != UnitTypes::None && countCompleted(req) == 0) return false;
+        if (me->isUpgrading(up) || !gasFlows(up.gasPrice(next)) || (req != UnitTypes::None && countCompleted(req) == 0)) return false;
         for (auto u : myUnits())
             if (u->getType() == up.whatUpgrades() && u->isCompleted() && u->isPowered() && !u->isUpgrading() && !u->isResearching()) return true;
         return false;
     }
     UnitType type = typeOf(action);
-    if (minerals < type.mineralPrice() || gas < type.gasPrice()) return false;
     if (type.supplyRequired() > 0 && !canAffordSupply(type)) return false;
     for (auto& kv : type.requiredUnits()) {
         UnitType req = kv.first;
         if (req == UnitTypes::Protoss_Nexus || req == UnitTypes::Protoss_Probe || req == UnitTypes::Protoss_Pylon) continue;
         if (countCompleted(req) == 0) return false;
     }
-    if (type == UnitTypes::Protoss_Probe) {
-        for (auto u : myUnits()) if (u->getType() == UnitTypes::Protoss_Nexus && u->isCompleted() && u->getTrainingQueue().size() < 5) return true;
-        return false;
+    if (type.requiresPsi() && countCompleted(UnitTypes::Protoss_Pylon) == 0) return false;
+    if (!gasFlows(type.gasPrice())) return false;
+    if (type.isBuilding()) return true;
+    UnitType maker = type == UnitTypes::Protoss_Probe ? UnitTypes::Protoss_Nexus : UnitTypes::Protoss_Gateway;
+    for (auto u : myUnits()) if (u->getType() == maker && u->isCompleted() && u->isPowered() && u->getTrainingQueue().size() < 5) return true;
+    return false;
+}
+
+// 고를 수 있고, 기다림 없이 바로 실행되는가. tryExecute 가 보는 나머지 조건(자원, 건설 일꾼, 자리)을 명령은 내리지 않고 확인한다
+bool BuildExecutor::readyNow(int action) const {
+    if (!availableNow(action)) return false;
+    Player me = Broodwar->self();
+    int minerals = me->minerals() - reserveMinerals_, gas = me->gas() - reserveGas_;
+    for (auto& w : watches_) { minerals -= w.type.mineralPrice(); gas -= w.type.gasPrice(); }
+    UpgradeType up = upgradeOf(action);
+    if (up != UpgradeTypes::None) {
+        int next = me->getUpgradeLevel(up) + 1;
+        return minerals >= up.mineralPrice(next) && gas >= up.gasPrice(next);
     }
+    UnitType type = typeOf(action);
+    if (minerals < type.mineralPrice() || gas < type.gasPrice()) return false;
+    if (type == UnitTypes::Protoss_Probe) return true;
     if (!type.isBuilding()) {
-        Unit gate = pickGateway();
+        Unit gate = pickGateway();  // 곧 완성될 게이트가 더 빠르면 그것을 기다린다
         return gate && gate->getTrainingQueue().size() < 5;
     }
-    if (type.requiresPsi() && (countCompleted(UnitTypes::Protoss_Pylon) == 0 || !hasRoom(type))) return false;
+    if (type.requiresPsi() && !hasRoom(type)) return false;
     TilePosition near = mainNexus_ ? mainNexus_->getTilePosition() : TilePositions::Origin;
     if (type == UnitTypes::Protoss_Nexus) near = findExpansion();
     else if (type == UnitTypes::Protoss_Assimilator) near = freeGeyser()->getTilePosition();
