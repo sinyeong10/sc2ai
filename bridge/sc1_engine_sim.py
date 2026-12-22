@@ -239,26 +239,17 @@ class EngineSim:
         return None                                       # 파일런 둘레에 자리가 없는 경우는 논외로 둔다. 변화 없는 시간으로 끝난다
 
     def available(self):
-        """지금 고를 수 있는 명령: 필요한 건물이 완성돼 있고, 인구가 남고, 생산 줄이 비어 있다. 미네랄은 따지지 않는다.
-        짓는 중인 것은 아직 없는 것으로 본다. 실행기의 BuildExecutor::availableNow 와 같다."""
+        """지금 고를 수 있는 명령: 시키면 실행된다. 짓는 중인 건물도 있는 것으로 보고, 완성과 미네랄은 기다린다."""
         if self.end is not None or self.stopped is not None:
             return []
-        t = max(self.t, 0)
-        room = self.cap_at(t) - self.used
-        out = [1]
-        if room >= UNITS["probe"]["supply_required"] and sum(1 for c in self.nexus if c > t) < QUEUE:
-            out.insert(0, 0)
-        if any(c <= t for c in self.pylons):
-            out.append(2)
-        if room >= UNITS["zealot"]["supply_required"] and any(r <= t and sum(1 for c in q if c > t) < QUEUE for r, q in self.gates):
-            out.append(3)
-        return out
+        return [a for a in ACTIONS if self.impossible(a, max(self.t, 0)) is None]
 
     def ready(self):
         """available 중 기다림 없이 바로 다음 프레임에 실행되는 명령."""
         out, t = [], self.t + 1
         for a in self.available():
-            if self.minerals + TRIP * len(self.patch) < COST[a]:
+            supply = UNITS[ACTIONS[a]]["supply_required"]
+            if self.minerals + TRIP * len(self.patch) < COST[a] or supply and self.used + supply > self.cap_at(t):
                 continue
             s = self.copy()
             s._advance(t)

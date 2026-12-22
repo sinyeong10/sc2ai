@@ -1324,11 +1324,11 @@ std::string BuildExecutor::obsJson(int id, bool accepted, bool done, int endFram
     }
     mj::Writer ex;
     if (endsOnFailure()) {
-        // 지금 고를 수 있는 명령. available: 완성된 건물과 인구로 가능하다(자원은 모일 때까지 기다린다). ready: 바로 실행된다
+        // 지금 고를 수 있는 명령. available: 시키면 실행된다. 짓는 중인 건물도 있는 것으로 보고, 완성과 자원은 기다린다. ready: 바로 실행된다
         std::vector<int> available, ready;
         for (int a = 0; a <= 17 && !done && !ended_; ++a) {
             if (!knownAction(a)) continue;
-            if (availableNow(a)) available.push_back(a);
+            if (impossible(a).empty()) available.push_back(a);
             if (readyNow(a)) ready.push_back(a);
         }
         ex.key("available").intArray(available).key("ready").intArray(ready);
@@ -2004,9 +2004,8 @@ bool BuildExecutor::hasRoom(UnitType type) const {
     return found;
 }
 
-// 지금 고를 수 있는 명령인가: 필요한 건물이 완성돼 있고, 인구가 남고, 만들 건물의 생산 줄이 비어 있다. 자원은 따지지 않는다.
-// 짓는 중인 것은 아직 없는 것으로 본다: 파일런이 완성돼야 게이트가, 게이트가 완성돼야 질럿이 들어온다
-bool BuildExecutor::availableNow(int action) const {
+// 자원 말고는 기다릴 것이 없는가: 필요한 건물이 완성돼 있고, 인구가 남고, 만들 건물의 생산 줄이 비어 있다
+bool BuildExecutor::conditionsMet(int action) const {
     if (!impossible(action).empty()) return false;
     Player me = Broodwar->self();
     auto gasFlows = [&](int price) { return me->gas() >= price || countCompleted(UnitTypes::Protoss_Assimilator) > 0; };
@@ -2034,9 +2033,9 @@ bool BuildExecutor::availableNow(int action) const {
     return false;
 }
 
-// 고를 수 있고, 기다림 없이 바로 실행되는가. tryExecute 가 보는 나머지 조건(자원, 건설 일꾼, 자리)을 명령은 내리지 않고 확인한다
+// 기다림 없이 바로 실행되는가. tryExecute 가 보는 나머지 조건(자원, 건설 일꾼, 자리)을 명령은 내리지 않고 확인한다
 bool BuildExecutor::readyNow(int action) const {
-    if (!availableNow(action)) return false;
+    if (!conditionsMet(action)) return false;
     Player me = Broodwar->self();
     int minerals = me->minerals() - reserveMinerals_, gas = me->gas() - reserveGas_;
     for (auto& w : watches_) { minerals -= w.type.mineralPrice(); gas -= w.type.gasPrice(); }

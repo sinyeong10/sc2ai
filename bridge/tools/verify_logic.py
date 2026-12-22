@@ -95,8 +95,8 @@ def probe(env, prefix, action, stuck):
     if not obs.accepted and rule is None and "no build tile" in (obs.error or ""):
         stuck.add((*prefix, action))
         return ("목록 오류" if ready else "논외"), rule, delay, waited, obs.error
-    if obs.accepted and not listed and waited <= 1:       # 목록에 없으면 건물 완성이나 인구를 기다려야만 실행된다
-        return "목록 오류", rule, delay, waited, "바로 실행되는데 available 에 없음"
+    if obs.accepted and not listed:
+        return "목록 오류", rule, delay, waited, "실행되는데 available 에 없음"
     if obs.accepted and ready != (waited <= 1):
         return "목록 오류", rule, delay, waited, "ready 인데 기다림" if ready else "ready 가 아닌데 바로 실행됨"
     if not obs.accepted and listed and (delay or 0) <= 1:

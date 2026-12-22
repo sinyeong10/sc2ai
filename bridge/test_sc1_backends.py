@@ -97,7 +97,7 @@ def test_failures(name):
 
 
 def test_available(name):
-    """지금 고를 수 있는 명령: 완성된 건물과 인구로 정한다. 돈은 따지지 않는다."""
+    """지금 고를 수 있는 명령. 돈은 따지지 않고, 짓는 중인 건물은 있는 것으로 본다(완성을 기다렸다가 실행된다)."""
     has_nexus = name == "sc1-openbw"                           # sc1-python 에는 넥서스 명령이 없다
     def listed(o):                                             # 가스·테크를 뺀 기본 명령
         return [a for a in o.extra["available"] if a in (0, 1, 2, 3, 4)]
@@ -108,13 +108,11 @@ def test_available(name):
         o = play(env, 8, [0] * 5)[-1]
         check(f"{name}: 인구가 가득 차면 파일런·넥서스", listed(o) == [1] + nexus, o.extra["available"])
         o = env.step(1)
-        check(f"{name}: 파일런을 짓는 동안은 그대로", listed(o) == [1] + nexus, o.extra["available"])
-        o = env.step(8, frames=700)
-        check(f"{name}: 파일런이 완성되면 일꾼과 게이트가 추가", listed(o) == [0, 1, 2] + nexus, o.extra["available"])
+        check(f"{name}: 파일런을 시키면 일꾼과 게이트가 추가", listed(o) == [0, 1, 2] + nexus and o.extra["ready"] == [], o.extra["available"])
         o = env.step(2)
-        check(f"{name}: 게이트를 짓는 동안은 질럿이 없음", listed(o) == [0, 1, 2] + nexus, o.extra["available"])
+        check(f"{name}: 게이트를 시키면 질럿이 추가되고, 완성 전에는 바로 되지 않음", listed(o) == [0, 1, 2, 3] + nexus and 3 not in o.extra["ready"], o.extra["available"])
         o = env.step(8, frames=1200)
-        check(f"{name}: 게이트가 완성되고 인구가 남으면 질럿이 추가", listed(o) == [0, 1, 2, 3] + nexus, o.extra["available"])
+        check(f"{name}: 게이트가 완성되고 돈이 있으면 질럿이 바로 가능", listed(o) == [0, 1, 2, 3] + nexus and 3 in o.extra["ready"], o.extra["available"])
         for _ in range(4):
             o = env.step(3)
         check(f"{name}: 인구가 다시 차면 일꾼과 질럿이 빠짐", listed(o) == [1, 2] + nexus, o.extra["available"])
@@ -122,7 +120,7 @@ def test_available(name):
         bad, o = [], env.reset(5)
         for i, a in enumerate(N5[:-1]):
             before, o = o, env.step(a)
-            if (a in before.extra["ready"]) != (o.frame - before.frame <= 1) or not set(before.extra["ready"]) <= set(before.extra["available"]):
+            if (a in before.extra["ready"]) != (o.frame - before.frame <= 1) or a not in before.extra["available"]:
                 bad.append((i, a, before.frame, o.frame, before.extra["ready"]))
         o = env.step(3)
         check(f"{name}: 한 판 내내 목록과 실제 실행이 같음", not bad and o.done, bad or "")
