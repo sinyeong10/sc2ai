@@ -84,6 +84,13 @@ def test_rules(F):
 def test_env():
     with make_env("sc1-python") as env:
         runs = [run_sequence(env, 5, N5) for _ in range(2)]
+        # 기록에 없는 건물 순서의 자리는 앞서 무엇을 돌렸는지와 상관없이 같아야 한다 (측정값 표를 고쳐 써서 달라진 적이 있다)
+        odd = ["1" * p + "2" * g + "1" * q + "2" * h for p in range(1, 7) for g in range(1, 8) for q in range(4) for h in range(4)]
+        data = json.loads(es.profile_path(None).read_text(encoding="utf-8"))
+        fresh = {o: es.Profile(data).site(o) for o in odd[::40]}
+        used = es.Profile(data)
+        there = {o: used.site(o) for o in odd}
+        check("기록에 없는 건물 순서도 앞서 돌린 판과 상관없이 같은 자리", all(there[o] == s for o, s in fresh.items()) and any(o not in data["sites"] for o in fresh))
         check("두 번 돌려도 같음", runs[0] == runs[1], runs[0][0])
         end, obs = runs[0]
         check("마지막 질럿은 완성될 때 응답 (실행기와 같음)", obs[-1].done and obs[-1].frame == end and obs[-1].state[8] == 5)

@@ -57,7 +57,19 @@ def gateway_room(rows):
     return out
 
 
-def calibrate(rows):
+def all_sites(played, rows):
+    """지은 순서 → 마지막 건물의 자리. 여러 명령이 섞인 판(played)의 자리를 먼저 쓰고, 거기 없는 순서는 순서를 모두 돌린 판(set=site)에서 채운다."""
+    more = defaultdict(Counter)
+    for r in rows:
+        for order, x, y in r.get("sites", []):
+            more[order][x, y] += 1
+    best = lambda c: list(c.most_common(1)[0][0])  # noqa: E731
+    both = [k for k in played if k in more]
+    print(f"건물 자리: 섞인 판 {len(played)}가지, 순서를 모두 돌린 판 {len(more)}가지. 겹치는 {len(both)}가지 중 같은 자리 {sum(best(played[k]) == best(more[k]) for k in both)}")
+    return {k: best(played[k] if k in played else more[k]) for k in sorted({*played, *more}, key=lambda k: (len(k), k))}
+
+
+def calibrate(rows, site_rows):
     trips, early = [], []                                 # 일꾼의 왕복 기록 (scan_worker)
     sites, spots = defaultdict(Counter), defaultdict(Counter)
     place, extra, latency, spawn_at = defaultdict(list), defaultdict(Counter), Counter(), Counter()
@@ -138,7 +150,7 @@ def calibrate(rows):
                 "first": line_fit([(dist(xy, (gx, gy)), t) for xy, t in gas["first"]]),   # 떠남 → 도착
                 "enter": round(mean(gas["enter"]), 2), "inside": round(mean(gas["inside"]), 2),
                 "return": round(mean(gas["ret"]), 2), "go": round(mean(gas["go"]), 2)},
-        "sites": {k: common(v) for k, v in sorted(sites.items(), key=lambda kv: (len(kv[0]), kv[0]))},   # 지은 순서 → 마지막 건물의 자리
+        "sites": all_sites(sites, site_rows),   # 지은 순서 → 마지막 건물의 자리
         "latency": only(latency, "명령 지연"), "unit_extra": only(extra["unit"], "유닛 추가 시간"),
         "building_extra": {k: only(extra[k], f"{k} 완성 연출 시간") for k in ACTION},
     }
@@ -317,7 +329,7 @@ def main():
     fit = [r for r in rows if r["set"] == "fit" and r["end"] is not None]
     if len({r["map"] for r in fit}) != 1:
         raise SystemExit("맵이 섞여 있거나 fit 판이 없다")
-    prof = {**calibrate(fit), "gateway_room": gateway_room([r for r in rows if r["set"] == "room"])}
+    prof = {**calibrate(fit, [r for r in rows if r["set"] == "site"]), "gateway_room": gateway_room([r for r in rows if r["set"] == "room"])}
     out = profile_path(prof["map"])
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(prof, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")

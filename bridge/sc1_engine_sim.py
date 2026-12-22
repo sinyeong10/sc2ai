@@ -55,6 +55,7 @@ class Profile:
         self.place_more = {tuple(map(int, k.split(","))): v for k, v in data["place_more"].items()}
         self.early, self.poll, self.latency = data["early"], data["poll"], data["latency"]
         self.sites = {k: tuple(v) for k, v in data["sites"].items()}
+        self._near = {}                                 # 기록에 없는 순서 → 대신 쓰는 자리. 측정값과 섞지 않는다
         self.gateway_room = data["gateway_room"]        # 완성된 파일런이 1, 2, ... 개일 때 들어간 게이트(코어 포함)의 최대 수
         self.no_change = NO_CHANGE
         self.logic = True                               # False 면 검증 모드: 논리 규칙은 적기만 하고 끝내지 않는다
@@ -75,13 +76,14 @@ class Profile:
         self.cap_rate = sum(TRIP / m for m in self.mine)                        # 덩이가 쉬지 않을 때의 한계 수입
 
     def site(self, order):
-        """지은 순서(예: "1226")의 마지막 건물이 놓이는 자리. 기록에 없는 순서면 끝에서부터 가장 길게 겹치는 순서의 자리를 쓴다."""
-        spot = self.sites.get(order)
+        """지은 순서(예: "1226")의 마지막 건물이 놓이는 자리. 기록에 없는 순서면 같은 건물이 비슷한 차례에 지어진
+        기록의 자리를 쓴다. 답은 측정값만 보고 정하므로 앞서 무엇을 물었는지와 상관없이 늘 같다."""
+        spot = self.sites.get(order) or self._near.get(order)
         if spot is None:
             kind, count = order[-1], order.count(order[-1])
             same = [k for k in self.sites if k[-1] == kind]
             best = min(same, key=lambda k: (abs(k.count(kind) - count), abs(len(k) - len(order)), k))
-            spot = self.sites[order] = self.sites[best]
+            spot = self._near[order] = self.sites[best]
         return spot
 
 
