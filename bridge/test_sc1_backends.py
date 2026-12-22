@@ -79,7 +79,7 @@ def test_failures(name):
         check(f"{name}: 끝난 판은 명령을 받지 않음", not o.accepted and o.done and o.error == "episode already finished", o.error)
         for a, word in ((99, "unknown action 99"), (9, "ended by agent")):
             check(f"{name}: 행동 {a} → 종료", refused(play(env, 5, [0, a]), [0, a], word))
-        seq = [0, 0, 1] + [2] * 6
+        seq = [0, 0, 1] + [2] * 5                              # 파일런 하나에는 게이트 4개까지 들어간다
         obs = play(env, 5, seq)
         waited = obs[-1].frame - obs[-2].frame
         check(f"{name}: 게이트 놓을 자리가 없으면 변화 없는 시간으로 종료", refused(obs, seq, "no change for 1350 frames (waiting: no build tile") and waited >= 1350,

@@ -34,6 +34,7 @@ struct ExecutorShared {
     bool resetPending = false;
     int resetId = -1;
     int resetTarget = 0;
+    int resetDragoons = 0;
     int resetSeed = -1;
     int nextRequestId = 100000;  // 라이브 요청 고유 id (프로세스 수명)
     int games = 0;               // 이 프로세스에서 시작한 게임 수 (game_id 에 쓴다)
@@ -84,6 +85,19 @@ private:
     BWAPI::TilePosition findBuildTile(BWAPI::UnitType type, BWAPI::TilePosition anchor, int maxRadius, BWAPI::Unit builder, int pathMode = 0) const;
     BWAPI::Unit pickGateway(bool* waiting = nullptr) const;
     bool keepsPath(BWAPI::TilePosition t, BWAPI::UnitType type, bool strict = true) const;  // 길막 방지(A3). strict: 2칸 통로
+    // ---- 시뮬레이터(OpenBW) 전용 규칙. 같은 명령이면 늘 같은 방식으로, 이동을 줄여 처리한다. 1.16.1 은 모두 꺼져 있다.
+    // BUILD_EXEC_RULES 로 고른다: "all"(기본), "old"(모두 끔), 또는 쉼표로 이은 이름. 비교: bridge/tools/compare_rules.py
+    struct Rules {
+        bool lock = false;   // 일꾼은 배정된 덩이만 캔다. 엔진이 옆 덩이로 옮기면 되돌린다
+        bool site = false;   // 건물 자리는 지나가는 유닛과 상관없이 광물 쪽에서 가장 가까운 칸
+        bool gate = false;   // 줄이 있는 게이트를 비었다고 보지 않는다
+        bool gas = false;    // 가스 일꾼 3기를 거리 대신 배정된 덩이로 고르고, 든 미네랄은 먼저 반납한다
+    } rules_;
+    double siteBias_ = 0.5;                      // 건물 자리의 기준점: 넥서스(0) ~ 광물 중심(1)
+    void setupRules();
+    BWAPI::TilePosition siteTile(BWAPI::UnitType type) const;
+    std::map<int, int> siteBlocked_;             // 자리(x*10000+y) -> build() 가 거부한 횟수
+    std::map<int, BWAPI::Unit> toGas_;           // 든 미네랄을 반납하고 가스로 갈 일꾼 -> 가스 건물
     bool pendingOf(BWAPI::UnitType t) const;   // 명령은 냈지만 아직 놓이지 않은 건설이 있는가
     BWAPI::TilePosition findExpansion() const; // 앞마당 넥서스 자리 (멀티). 기지 수가 같으면 캐시
     BWAPI::TilePosition computeExpansion() const;
@@ -113,6 +127,11 @@ private:
     int target_ = 0;
     int endFrame_ = -1;
     int zealotsCompleted_ = 0;
+    // 목표는 질럿 target_ 기와 드라군 targetDragoons_ 기가 모두 완성되는 것 (reset 의 target, dragoons)
+    int targetDragoons_ = 0;
+    int dragoonsCompleted_ = 0;
+    void checkGoal();               // 유닛이 완성될 때마다: 목표를 채웠으면 판을 끝낸다
+    bool goalIssued() const;        // 목표 수만큼의 생산 명령을 모두 내렸다
     int cyberCores_ = 0;
 
     // 대기 중 요청 (한 번에 하나)

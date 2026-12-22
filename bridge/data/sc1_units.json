@@ -18,6 +18,14 @@
    "supply_required": 2.0,
    "supply_provided": 0.0
   },
+  "dragoon": {
+   "id": 66,
+   "minerals": 125,
+   "gas": 50,
+   "time": 750,
+   "supply_required": 2.0,
+   "supply_provided": 0.0
+  },
   "nexus": {
    "id": 154,
    "minerals": 400,
@@ -34,9 +42,25 @@
    "supply_required": 0.0,
    "supply_provided": 8.0
   },
+  "assimilator": {
+   "id": 157,
+   "minerals": 100,
+   "gas": 0,
+   "time": 600,
+   "supply_required": 0.0,
+   "supply_provided": 0.0
+  },
   "gateway": {
    "id": 160,
    "minerals": 150,
+   "gas": 0,
+   "time": 900,
+   "supply_required": 0.0,
+   "supply_provided": 0.0
+  },
+  "core": {
+   "id": 164,
+   "minerals": 200,
    "gas": 0,
    "time": 900,
    "supply_required": 0.0,

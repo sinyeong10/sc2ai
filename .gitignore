@@ -20,3 +20,7 @@ bridge/results/live_state.json
 bridge/results/live_state.json.tmp
 bridge/results/live_params.json
 bridge/results/live_refit.md
+
+# 강화학습 가상환경 (README: rl/README.md)
+.venv/
+rl/runs/

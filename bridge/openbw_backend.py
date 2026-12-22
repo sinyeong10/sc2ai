@@ -59,10 +59,11 @@ def _kill_with_parent(proc):
 class OpenBWBackend(RemoteBackend):
     """map/seed/start_player 를 주지 않으면 sc1_config 의 기본값. trace 는 보정용 기록 파일 경로.
     no_change_frames: 명령을 기다리며 아무 변화가 없을 때 끝내는 한계. 안 주면 실행기가 가장 긴 생산·건설 시간의 1.5배로 정한다.
-    logic=False: 검증 모드. 논리 규칙은 관측의 extra 에 적기만 하고 명령을 게임에 계속 시도한다 (tools/verify_logic.py)."""
+    logic=False: 검증 모드. 논리 규칙은 관측의 extra 에 적기만 하고 명령을 게임에 계속 시도한다 (tools/verify_logic.py).
+    rules: 일꾼·건물 자리 규칙. "all" 기본, "old" 는 예전 규칙 (tools/compare_rules.py)."""
 
     def __init__(self, map=None, seed=None, start_player=None, timeout=60.0, module="BuildExecutor", trace=None,
-                 no_change_frames=None, logic=True):
+                 no_change_frames=None, logic=True, rules="all", site_bias=None):
         self.proc = self._close_job = self._log = None
         check_ready(module)
         self.map_path = cfg.resolve_map(map)
@@ -85,7 +86,9 @@ class OpenBWBackend(RemoteBackend):
             "OPENBW_GAME_SEED": str(self.seed),  # reset 마다 실행기가 다시 정한다. 이건 첫 게임용
             "BUILD_EXEC_START_PLAYER": str(self.start_player), "BUILD_EXEC_TRACE": str(trace or ""),
             "BUILD_EXEC_NO_CHANGE_FRAMES": str(-1 if no_change_frames is None else int(no_change_frames)),
-            "BUILD_EXEC_LOGIC": "1" if logic else "0"})
+            "BUILD_EXEC_LOGIC": "1" if logic else "0", "BUILD_EXEC_RULES": rules})
+        if site_bias is not None:
+            env["BUILD_EXEC_SITE_BIAS"] = str(site_bias)
         self._log = tempfile.TemporaryFile()
         try:
             self.proc = subprocess.Popen([str(BIN / "BWAPILauncher.exe")], cwd=base, env=env, stdin=subprocess.DEVNULL,

@@ -266,9 +266,9 @@ def make_env(name="sim", config=None, **override) -> BuildEnv:
     raise ValueError(f"모르는 backend: {kind}")
 
 
-def run_sequence(env: BuildEnv, target, seq):
-    """명령열을 끝까지 실행해 (종료 프레임 또는 None, 관측 목록)을 돌려준다."""
-    obs = [env.reset(target)]
+def run_sequence(env: BuildEnv, target, seq, **kw):
+    """명령열을 끝까지 실행해 (종료 프레임 또는 None, 관측 목록)을 돌려준다. kw 는 reset 에 그대로 간다 (seed, dragoons)."""
+    obs = [env.reset(target, **kw)]
     for a in seq:
         o = env.step(a)
         obs.append(o)

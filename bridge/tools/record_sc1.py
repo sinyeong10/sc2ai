@@ -2,7 +2,7 @@
 
     python -X utf8 bridge/tools/record_sc1.py --map "(2)Astral Balance.scm" --out build-openbw/records/astral.jsonl
 
-한 줄 = 한 판: {"map", "set": "fit"|"check"|"room", "target", "seq", "frames", "end", "trace": [...]}.
+한 줄 = 한 판: {"map", "set": "fit"|"check"|"room", "target", "dragoons", "seq", "frames", "end", "trace": [...]}.
 명령열은 고정된 난수로 만든다. fit 은 이동 시간 자료를 만드는 데만, check 는 정확도를 재는 데만 쓴다. 겹치는 명령열은 없다.
 """
 import argparse
@@ -20,32 +20,30 @@ from sc1_config import map_name  # noqa: E402
 
 
 def make_sequences(count, seed):
-    """실행 가능한 명령열. 일꾼 0~12, 파일런 1~3, 게이트 1~4, 질럿 1~8. 순서도 섞는다."""
+    """실행 가능한 명령열. 질럿 0~5, 드라군 0~3, 일꾼 0~14, 게이트 1~4. 순서도 섞는다. (질럿, 드라군, 명령열)의 목록."""
     rng, out, seen = random.Random(seed), [], set()
     while len(out) < count:
-        target, workers, gates = rng.randint(1, 8), rng.randint(0, 12), rng.randint(1, 4)
-        left = {0: workers, 2: gates, 3: target, 1: 0}
-        seq, cap, used, pylons = [], 9, 4, 0
-        while left[3] > 0:
-            can = [a for a in (0, 2, 3) if left[a] > 0 and not (a == 2 and pylons == 0) and not (a == 3 and 2 not in seq)
-                   and not (a == 0 and used + 1 > cap) and not (a == 3 and used + 2 > cap)]
-            need = used + left[0] + 2 * left[3] > cap
-            if need and (not can or pylons == 0 and rng.random() < 0.3 or cap - used <= 2 or rng.random() < 0.08):
-                a = 1
-            elif not can:
+        z, d = (rng.randint(1, 5), 0) if rng.random() < 0.4 else (rng.randint(0, 3), rng.randint(1, 3))
+        left = {0: rng.randint(0, 14), 1: 0, 2: rng.randint(1, min(4, z + d + 1)), 3: z, 5: int(d > 0), 6: int(d > 0), 7: d}
+        seq, cap, used = [], 9, 4
+        while left[3] + left[7] > 0:
+            need = {0: 1, 3: 2, 7: 2}
+            can = [a for a in (0, 2, 3, 5, 6, 7) if left[a] > 0 and used + need.get(a, 0) <= cap]
+            can = [a for a in can if not (a == 2 and 1 not in seq or a in (3, 6) and 2 not in seq or a == 7 and not (5 in seq and 6 in seq))]
+            short = used + left[0] + 2 * (left[3] + left[7]) > cap
+            if not can or short and (1 not in seq and rng.random() < 0.3 or cap - used <= 2 or rng.random() < 0.08):
                 a = 1
             else:
-                a = rng.choices(can, [{0: 5, 2: 3, 3: 2}[x] for x in can])[0]
+                a = rng.choices(can, [{0: 6, 2: 3, 3: 2, 5: 2, 6: 3, 7: 2}[x] for x in can])[0]
             seq.append(a)
             if a == 1:
-                pylons += 1
                 cap += 8
             else:
                 left[a] -= 1
-                used += {0: 1, 2: 0, 3: 2}[a]
-        if tuple(seq) not in seen and len(seq) <= 32:
+                used += need.get(a, 0)
+        if tuple(seq) not in seen and len(seq) <= 36:
             seen.add(tuple(seq))
-            out.append((target, seq))
+            out.append((z, d, seq))
     return out
 
 
@@ -54,13 +52,14 @@ def record(jobs, map_, seed=None):
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
         path = Path(d) / "trace.jsonl"
         with make_env("sc1-openbw", map=map_, seed=seed, trace=str(path)) as env:
-            for kind, target, seq in jobs:
-                end, obs = run_sequence(env, target, seq)
+            for kind, zealots, dragoons, seq in jobs:
+                end, obs = run_sequence(env, zealots, seq, dragoons=dragoons)
+                target = zealots
                 if end is None:
-                    rows.append({"map": env.info["map"], "set": kind, "target": target, "seq": seq, "end": None, "error": obs[-1].error})
+                    rows.append({"map": env.info["map"], "set": kind, "target": target, "dragoons": dragoons, "seq": seq, "end": None, "error": obs[-1].error})
                     continue
                 trace = [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines()]
-                rows.append({"map": env.info["map"], "set": kind, "target": target, "seq": seq,
+                rows.append({"map": env.info["map"], "set": kind, "target": target, "dragoons": dragoons, "seq": seq,
                              "frames": [o.frame for o in obs[1:]], "end": end, "trace": trace})
     return rows
 
@@ -85,13 +84,13 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--map", help="기본 " + map_name())
     ap.add_argument("--out", type=Path, required=True)
-    ap.add_argument("--fit", type=int, default=120)
+    ap.add_argument("--fit", type=int, default=240)
     ap.add_argument("--check", type=int, default=120)
     ap.add_argument("--seq-seed", type=int, default=20261222, help="명령열을 만드는 난수. 새 검증 판을 만들 때 바꾼다")
-    ap.add_argument("--jobs", type=int, default=4, help="동시에 띄울 게임 수")
+    ap.add_argument("--jobs", type=int, default=6, help="동시에 띄울 게임 수")
     args = ap.parse_args()
     seqs = make_sequences(args.fit + args.check, args.seq_seed)
-    jobs = [("fit" if i < args.fit else "check", t, s) for i, (t, s) in enumerate(seqs)]
+    jobs = [("fit" if i < args.fit else "check", z, d, s) for i, (z, d, s) in enumerate(seqs)]
     with ThreadPoolExecutor(args.jobs) as ex:
         rows = [r for part in ex.map(lambda k: record(jobs[k::args.jobs], args.map), range(args.jobs)) for r in part]
         if args.fit:

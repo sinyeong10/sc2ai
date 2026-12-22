@@ -4,6 +4,7 @@
     python -X utf8 bridge/tools/calibrate_sc1.py build-openbw/records/astral.jsonl
 
 "set" 이 "fit" 인 판만 쓴다. "check" 판은 정확도 확인용이라 읽지 않는다.
+맵 자료는 실행기의 기본 규칙(rules="all")으로 기록한 것이다. 실행기의 규칙을 바꾸면 다시 만든다.
 엔진 소스에 있는 값(채취 75프레임, 1회 8미네랄, 생산 시간)은 여기서 재지 않는다. 재는 것은 맵에 달린 이동 시간과,
 소스에 숫자로 적혀 있지 않은 연출 시간이다.
 """
@@ -12,15 +13,17 @@ import json
 import sys
 from collections import Counter, defaultdict
 from pathlib import Path
-from statistics import mean
+from statistics import mean, median
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT / "bridge"))
 from sc1_config import profile_path  # noqa: E402
 
 UNITS = json.loads((ROOT / "bridge" / "data" / "sc1_units.json").read_text(encoding="utf-8"))["units"]
-PROBE, ZEALOT, PYLON, GATEWAY = (UNITS[k]["id"] for k in ("probe", "zealot", "pylon", "gateway"))
+KIND = {UNITS[k]["id"]: k for k in UNITS}
+ACTION = {"pylon": 1, "gateway": 2, "assimilator": 5, "core": 6}
 MOVE, WAIT, RETURN, PLACE = 85, 86, 90, 30     # BWAPI Orders: MoveToMinerals, WaitForMinerals, ReturnMinerals, PlaceBuilding
+GAS_WAIT, GAS_IN = 82, 83                      # WaitForGas, HarvestGas
 FRAME, ID, TYPE, DONE, ORDER, TARGET, CARRY, X, Y = range(9)
 
 
@@ -55,11 +58,10 @@ def gateway_room(rows):
 
 
 def calibrate(rows):
-    go, mine, ret, spawn = (defaultdict(list) for _ in range(4))
-    stand, drop, hop = defaultdict(list), defaultdict(list), defaultdict(list)
-    tiles, start = defaultdict(Counter), defaultdict(list)
-    place, back_raw, latency, extra = [], [], Counter(), defaultdict(Counter)
-    spawn_at = Counter()
+    trips, early = [], []                                 # 일꾼의 왕복 기록 (scan_worker)
+    sites, spots = defaultdict(Counter), defaultdict(Counter)
+    place, extra, latency, spawn_at = defaultdict(list), defaultdict(Counter), Counter(), Counter()
+    gas = defaultdict(list)
     for r in rows:
         head = r["trace"][0]
         patches = [d for d in r["trace"][1:] if isinstance(d, dict)]
@@ -68,113 +70,243 @@ def calibrate(rows):
         for x in r["trace"]:
             if isinstance(x, list):
                 per[x[ID]].append(x)
-        placed = {PYLON: [], GATEWAY: []}
+        placed, refinery = defaultdict(list), None
         for v in per.values():
-            first, kind = v[0], v[0][TYPE]
+            first, kind = v[0], KIND.get(v[0][TYPE])
             done = next((x[FRAME] for x in v if x[DONE]), None)
-            if first[FRAME] > 0 and done is not None and kind in (PROBE, ZEALOT, PYLON, GATEWAY):
-                name = {PROBE: "probe", ZEALOT: "zealot", PYLON: "pylon", GATEWAY: "gateway"}[kind]
-                extra["unit" if kind in (PROBE, ZEALOT) else "building"][done - first[FRAME] - UNITS[name]["time"]] += 1
-            if kind in placed:
+            if first[FRAME] > 0 and done is not None:
+                extra[kind if kind in ACTION else "unit"][done - first[FRAME] - UNITS[kind]["time"]] += 1
+                refinery = done if kind == "assimilator" else refinery
+            if kind in ACTION:
                 placed[kind].append((first[FRAME], (first[X], first[Y])))
-            if kind == PROBE:
-                scan_worker(v, pid, go, mine, ret, spawn, stand, drop, hop, start, back_raw, spawn_at)
-        for a, kind, tag in ((1, PYLON, "pylon"), (2, GATEWAY, "gateway")):
-            asked = [f for x, f in zip(r["seq"], r["frames"]) if x == a]
-            spots = sorted(placed[kind])
-            for i, (_, xy) in enumerate(spots):
-                tiles[f"{tag}{i}"][xy] += 1
-            # 명령을 받은 일꾼이 누구였는지는 기록의 PlaceBuilding 시작(명령 다음 프레임)으로 안다
-            for v in per.values():
-                for x, y in zip(v, v[1:]):
-                    if y[ORDER] == PLACE and x[ORDER] != PLACE and y[FRAME] - 1 in asked:
-                        hit = next((s for s in spots if any(z[ORDER] == PLACE and z[FRAME] >= s[0] - 2 and dist((z[X], z[Y]), s[1]) < 120
-                                                            for z in v if y[FRAME] <= z[FRAME] <= s[0] + 1)), None)
-                        if hit:
-                            place.append((dist((y[X], y[Y]), hit[1]), hit[0] - (y[FRAME] - 1)))
-        zealots = sorted((v[0][FRAME] for v in per.values() if v[0][TYPE] == ZEALOT))
-        first_z = next(f for a, f in zip(r["seq"], r["frames"]) if a == 3) if r["target"] > 1 else None
-        if first_z is not None:
-            latency[zealots[0] - first_z] += 1
+        for v in per.values():
+            if KIND.get(v[0][TYPE]) == "probe":
+                mark = len(trips)
+                scan_worker(v, pid, trips, early, spawn_at)
+                for t in trips[mark:]:
+                    t["gas_on"] = refinery is not None and t["held"] > refinery if "held" in t else False
+                scan_gas(v, refinery, gas)
+        order, count = "", Counter()
+        for a, asked in zip(r["seq"], r["frames"]):
+            kind = next((k for k, n in ACTION.items() if n == a), None)
+            if kind is None:
+                continue
+            spot = sorted(placed[kind])[count[kind]] if count[kind] < len(placed[kind]) else None
+            count[kind] += 1
+            if kind != "assimilator":                     # 가스 건물은 자리가 정해져 있고 다른 건물의 자리에 영향을 주지 않는다
+                order += str(a)
+            if spot is None:
+                continue
+            if kind != "assimilator":
+                sites[order][spot[1]] += 1
+            spots[kind][spot[1]] += 1
+            for v in per.values():                        # 명령을 받은 일꾼은 명령 다음 프레임에 PlaceBuilding 을 시작한다
+                hit = [y for x, y in zip(v, v[1:]) if y[ORDER] == PLACE and x[ORDER] != PLACE and y[FRAME] - 1 == asked]
+                if hit and any(z[ORDER] == PLACE and asked < z[FRAME] <= spot[0] for z in v):
+                    end = next((x for x, y in zip(v, v[1:]) if x[ORDER] == PLACE and y[ORDER] != PLACE and y[FRAME] > asked), None)
+                    place["gas" if kind == "assimilator" else "other"].append((dist((hit[0][X], hit[0][Y]), spot[1]), spot[0] - asked, spot[1]))
+                    if kind == "assimilator" and end:
+                        gas["left_at"].append((end[X], end[Y]))
+        made = sorted(v[0][FRAME] for v in per.values() if KIND.get(v[0][TYPE]) in ("zealot", "dragoon"))
+        asked = [f for a, f in zip(r["seq"], r["frames"]) if a in (3, 7)]
+        if len(asked) > 1:                                # 마지막 명령의 응답은 완성 때 오므로 두 기 이상일 때만 잰다
+            latency[made[0] - asked[0]] += 1
 
     n = len(patches)
-    at = [[round(mean(c[i] for c in stand[p]), 1) for i in (0, 1)] for p in range(n)]
-    back = [(dist(xy, at[p]), t) for xy, p, t in back_raw]
-    hops = line_fit([(dist(at[a], at[b]), t) for (a, b), v in hop.items() for t in v])
-    tile = lambda k: Counter(tiles[k]).most_common(1)[0][0]  # noqa: E731
-    count = lambda tag: len([k for k in tiles if k.startswith(tag)])  # noqa: E731
-    nt, et = head["nexus_tile"], head["enemy_tile"]
-    sign = [(e > t) - (e < t) for e, t in zip(et, nt)]
-    pylon0 = tile("pylon0")
-    avg = lambda d, p, what: round(mean(d[p]), 2) if d[p] else missing(what, p)  # noqa: E731
+    ways = Ways(trips, n)
+    gx, gy = max(spots["assimilator"], key=spots["assimilator"].get)
+    common = lambda c: list(c.most_common(1)[0][0])  # noqa: E731
+    walk = line_fit(place["other"])
+    late = defaultdict(list)
+    for d, t, spot in place["other"]:
+        late[f"{spot[0]},{spot[1]}"].append(t - walk[0] - walk[1] * d)
+    more = {k: round(median(v), 1) for k, v in sorted(late.items()) if len(v) >= 3}
     return {
         "map": rows[0]["map"], "episodes": len(rows), "nexus": head["nexus"],
-        "patches": [[d["x"], d["y"]] for d in patches],
-        "go": [avg(go, p, "이동") for p in range(n)],            # 반납 → 덩이 도착
-        "mine": [avg(mine, p, "채취") for p in range(n)],        # 도착 → 미네랄을 듦 (엔진의 75프레임 + 도는 시간)
-        "return": [avg(ret, p, "반납") for p in range(n)],       # 듦 → 반납
-        "spawn": [avg(spawn, p, "새 일꾼") for p in range(n)],   # 완성 → 첫 덩이 도착
-        "spawn_at": list(spawn_at.most_common(1)[0][0]),
-        "stand": at, "drop": [[round(mean(c[i] for c in drop[p]), 1) for i in (0, 1)] for p in range(n)],
-        "hop": [[round(mean(hop[a, b]), 1) if len(hop[a, b]) >= 5 else round(hops[0] + hops[1] * dist(at[a], at[b]), 1)
-                 for b in range(n)] for a in range(n)],          # 차 있는 덩이 a → 빈 덩이 b
-        "start": sorted([only(Counter(p for p, _ in v), "시작 일꾼의 첫 덩이"), round(mean(t for _, t in v), 1), x] for x, v in start.items()),
-        "place": line_fit(place), "back": line_fit(back),        # 건설 일꾼: 명령 → 놓음, 놓음 → 덩이 도착 (거리의 일차식)
-        "pylon_at": [tile(f"pylon{i}") for i in range(count("pylon"))],
-        "gateway_at": [tile(f"gateway{i}") for i in range(count("gateway"))],
-        "pylon_anchor": [[(nt[i] + sign[i] * d) * 32 for i in (0, 1)] for d in (5, 7)],  # 실행기가 일꾼을 고르는 기준점
-        "gateway_anchor": [pylon0[0] - 32, pylon0[1] - 32],
+        "patches": [[d["x"], d["y"]] for d in patches], "distance": [d["distance"] for d in patches],
+        "ways": ways.table(),                                # 덩이마다, 길마다 왕복 시간 (class Ways)
+        "spawn": ways.after("spawn"),                        # 새 일꾼: 덩이마다 [완성 → 도착, 길]
+        "bounce": [w[1] for w in ways.after("bounce")],      # 차 있던 덩이를 기다린 뒤의 길
+        "early": round(mean(early), 2),                      # 덩이가 차 있는지는 도착보다 이만큼 먼저 본다
+        "poll": 14,                                          # 차 있으면 이 간격으로 다시 본다 (lock 규칙: 엔진의 옆 덩이 이동을 되돌리는 주기)
+        "spawn_at": common(spawn_at),
+        "start": ways.start({t["x"] for t in trips if t["how"] == "start"}),
+        "place": walk, "place_more": more,                    # 건설 일꾼: 명령 → 놓음 (거리의 일차식 + 자리별 차이)
+         "back": line_fit(ways.back), "back_way": ways.returns(),   # 덩이마다 [지은 자리 x, y, 길, 걸린 시간]
+        "gas": {"at": [gx, gy], "place": line_fit(place["gas"]), "left_at": [round(mean(c[i] for c in gas["left_at"]), 1) for i in (0, 1)],
+                "leave": round(mean(gas["leave"]), 2),       # 완성 → 일꾼이 떠남
+                "first": line_fit([(dist(xy, (gx, gy)), t) for xy, t in gas["first"]]),   # 떠남 → 도착
+                "enter": round(mean(gas["enter"]), 2), "inside": round(mean(gas["inside"]), 2),
+                "return": round(mean(gas["ret"]), 2), "go": round(mean(gas["go"]), 2)},
+        "sites": {k: common(v) for k, v in sorted(sites.items(), key=lambda kv: (len(kv[0]), kv[0]))},   # 지은 순서 → 마지막 건물의 자리
         "latency": only(latency, "명령 지연"), "unit_extra": only(extra["unit"], "유닛 추가 시간"),
-        "building_extra": only(extra["building"], "건물 완성 연출 시간"),
+        "building_extra": {k: only(extra[k], f"{k} 완성 연출 시간") for k in ACTION},
     }
 
 
-def missing(what, p):
-    raise SystemExit(f"덩이 {p} 의 {what} 기록이 없다. record_sc1.py --fit 을 늘린다")
+class Ways:
+    """일꾼이 덩이를 오가는 길. 길 = (서는 자리, 반납하는 자리). 같은 덩이라도 길에 따라 시간이 다르고, 한번 정해진 길은 대체로 이어진다."""
+
+    def __init__(self, trips, n, least=25, most=24):
+        self.trips, self.n = [t for t in trips if "drop" in t], n      # 반납까지 마친 왕복
+        for t in self.trips:
+            t["way"] = (*t["at"], *t["drop"])
+        seen = Counter((t["patch"], t["way"]) for t in self.trips)
+        self.ways = []
+        for q in range(n):
+            own = [(way, c) for (p, way), c in seen.most_common() if p == q]
+            if not own:
+                raise SystemExit(f"덩이 {q} 의 왕복 기록이 없다. record_sc1.py --fit 을 늘린다")
+            self.ways.append([way for i, (way, c) in enumerate(own) if i == 0 or c >= least][:most])
+        self.back = [(dist(t["from"], t["at"]), t["took"]) for t in self.trips if t["how"] == "back"]
+
+    def index(self, p, way):
+        return min(range(len(self.ways[p])), key=lambda i: sum((a - b) ** 2 for a, b in zip(self.ways[p][i], way)))
+
+    def table(self):
+        """덩이마다, 길마다 [서는 x, y, 채취, 반납, 되돌아오기, 다음 길, 반납하는 x, y]."""
+        got = defaultdict(lambda: defaultdict(list))
+        for t in self.trips:
+            g = got[t["patch"], self.index(t["patch"], t["way"])]
+            g["ret"].append(t["ret"])
+            if "mine" in t:
+                g["mine"].append(t["mine"])
+            then = t.get("then")
+            if then and "way" in then:
+                g["go"].append(then["took"])
+                if "mine" in t:
+                    g["round"].append(t["mine"] + t["ret"] + then["took"])
+                g["next"].append(self.index(t["patch"], then["way"]))
+        out = []
+        for p in range(self.n):
+            out.append([])
+            for i, way in enumerate(self.ways[p]):
+                g = {f: got[p, i][f] or [v for (q, _), d in got.items() if q == p for v in d[f]] for f in ("mine", "ret", "go")}
+                follow = Counter(got[p, i]["next"]).most_common(1)[0][0] if got[p, i]["next"] else 0
+                whole = got[p, i]["round"]                # 한 바퀴의 중앙값에 맞춘다. 구간마다 평균을 내면 1~3프레임씩 짧아져 쌓인다
+                k = mean(whole) / sum(mean(g[f]) for f in g) if len(whole) >= 5 else 1.0
+                out[p].append([*way[:2], *(round(mean(g[f]) * k, 2) for f in ("mine", "ret", "go")), follow, *way[2:]])
+            # 가스를 캐는 동안: 가스 일꾼의 길과 겹치는 덩이는 가끔 먼 길로 밀려나 돌아오지 않는다. 그 동안의 평균 한 바퀴를 마지막 줄에 둔다
+            g = defaultdict(list)
+            for t in self.trips:
+                if t["patch"] == p and t["gas_on"] and "mine" in t and "way" in t.get("then", {}):
+                    for f, v in (("mine", t["mine"]), ("ret", t["ret"]), ("go", t["then"]["took"])):
+                        g[f].append(v)
+            base = self.usual(p, [t for t in self.trips if t["patch"] == p and t["gas_on"]])
+            row = out[p][base]
+            out[p].append([*row[:2], *(round(mean(g[f]), 2) for f in ("mine", "ret", "go")), len(self.ways[p]), *row[6:]] if len(g["go"]) >= 25 else row)
+        return out
+
+    def usual(self, p, trips):
+        return Counter(self.index(p, t["way"]) for t in trips).most_common(1)[0][0] if trips else 0
+
+    def returns(self):
+        """건설을 마치고 돌아온 뒤의 길: 덩이마다 [지은 자리 x, y, 길, 걸린 시간]. 어느 쪽에서 오느냐로 갈린다."""
+        out = []
+        for p in range(self.n):
+            groups = defaultdict(list)
+            for t in self.trips:
+                if t["patch"] == p and t["how"] == "back":
+                    groups[tuple(32 * round(c / 32) for c in t["from"])].append(t)
+            out.append([[*xy, self.usual(p, v), round(median(t["took"] for t in v), 1)] for xy, v in sorted(groups.items())])
+        return out
+
+    def after(self, how):
+        """덩이마다 [도착까지 걸린 시간, 길]."""
+        out = []
+        for p in range(self.n):
+            t = [t for t in self.trips if t["patch"] == p and t["how"] == how]
+            took = [x["took"] for x in t if x["took"] is not None]
+            out.append([round(mean(took), 2) if took else None, self.usual(p, t)])
+        return out
+
+    def start(self, xs):
+        """시작 일꾼: [덩이, 도착 프레임, 처음 x, 길, 첫 미네랄을 반납한 프레임]."""
+        out = []
+        for x in sorted(xs):
+            t = [t for t in self.trips if t["how"] == "start" and t["x"] == x]
+            p = only(Counter(k["patch"] for k in t), "시작 일꾼의 첫 덩이")
+            out.append([p, round(mean(k["took"] for k in t), 1), x, self.usual(p, t), round(mean(k["held"] + k["ret"] for k in t), 1)])
+        return out
 
 
-def scan_worker(v, pid, go, mine, ret, spawn, stand, drop, hop, start, back_raw, spawn_at):
-    if v[0][FRAME] == 0:
-        i = next((i for i, x in enumerate(v) if x[ORDER] == WAIT), None)
-        if i is not None:
-            start[v[0][X]].append((pid[v[i][TARGET]], v[i][FRAME]))
-    left = came = None    # 마지막으로 반납한 프레임, 건설을 마친 (프레임, 자리)
-    took = None
-    arrived = None
-    fresh = None
+def scan_worker(v, pid, trips, early, spawn_at):
+    """한 일꾼의 기록을 왕복으로 나눈다. how: 어디서 왔나 (start, spawn, back 건설 뒤, go 반납 뒤, bounce 기다린 뒤)."""
+    since = ("start", 0, None) if v[0][FRAME] == 0 else None
+    mine, bounced, now, last = [], False, None, None
     for a, b in zip(v, v[1:]):
-        p = pid.get(b[TARGET])
+        p, q = pid.get(b[TARGET]), pid.get(a[TARGET])
         if b[DONE] and not a[DONE]:
-            fresh = b[FRAME]
+            since = ("spawn", b[FRAME], None)
             spawn_at[(b[X], b[Y])] += 1
         if a[ORDER] == PLACE and b[ORDER] != PLACE:
-            came, left, fresh = (a[FRAME], (a[X], a[Y])), None, None
-        if b[ORDER] == MOVE and a[ORDER] == MOVE and pid.get(a[TARGET]) is not None and p is not None and a[TARGET] != b[TARGET]:
-            left = fresh = came = None
-            arrived = (pid[a[TARGET]], b[FRAME])
-            continue
+            since = ("back", a[FRAME], (a[X], a[Y]))
+        if b[ORDER] in (PLACE, GAS_WAIT):
+            since = now = last = None
+        if b[ORDER] == MOVE and a[ORDER] == MOVE and q is not None and p is not None and p != q:
+            if not bounced and since and since[0] == "go" and last and last["patch"] == q:
+                last["bounce"] = b[FRAME] - since[1]
+            bounced = True
         if b[ORDER] == WAIT and p is not None:
-            if left is not None and left[1] == p:
-                go[p].append(b[FRAME] - left[0])
-            elif fresh is not None:
-                spawn[p].append(b[FRAME] - fresh)
-            elif came is not None:
-                back_raw.append((came[1], p, b[FRAME] - came[0]))
-            elif arrived is not None:
-                hop[arrived[0], p].append(b[FRAME] - arrived[1])
-            took = (b[FRAME], p)
-            stand[p].append((b[X], b[Y]))
-            left = fresh = came = arrived = None
-        if a[ORDER] == WAIT and b[FRAME] - a[FRAME] > 1:
-            took = None                                   # 덩이가 비기를 기다린 판은 채취 시간에서 뺀다
-        if b[CARRY] and not a[CARRY]:
-            if took:
-                mine[took[1]].append(b[FRAME] - took[0])
-            carried = b[FRAME]
-        if a[CARRY] and not b[CARRY] and p is not None:
-            ret[p].append(b[FRAME] - carried)
-            drop[p].append((b[X], b[Y]))
-            left = (b[FRAME], p)
+            at = (b[X], b[Y])
+            if since:
+                now = {"patch": p, "at": at, "how": "bounce" if bounced else since[0], "took": None if bounced else b[FRAME] - since[1], "from": since[2]}
+                if since[0] == "start":
+                    now["x"] = v[0][X]
+                if since[0] == "go" and not bounced and last and last["patch"] == p:
+                    last["then"] = now
+                mine.append(now)
+                now["began"] = b[FRAME]
+            since, bounced = None, False
+        if a[ORDER] == WAIT and b[FRAME] - a[FRAME] > 1 and now:
+            now["began"] = None                           # 덩이가 비기를 기다린 판은 채취 시간에서 뺀다
+        if b[CARRY] == 1 and not a[CARRY] and now:
+            if now["began"] is not None:
+                now["mine"] = b[FRAME] - now["began"]
+            now["held"] = b[FRAME]
+        if a[CARRY] == 1 and not b[CARRY] and p is not None:
+            if now and "held" in now and now["patch"] == p:
+                now["ret"], now["drop"] = b[FRAME] - now["held"], (b[X], b[Y])
+            last, now = now, None
+            since, bounced = ("go", b[FRAME], None), False
+    # 차 있는 것을 본 때와 도착한 때의 차이: 같은 길의 왕복끼리 비교한다
+    usual, key = defaultdict(list), lambda t: (t["patch"], t["at"], t.get("drop"))
+    for t in mine:
+        if "then" in t:
+            usual[key(t)].append(t["then"]["took"])
+    early += [mean(usual[key(t)]) - t["bounce"] for t in mine if "bounce" in t and usual[key(t)]]
+    trips += mine
+
+
+def scan_gas(v, done, gas):
+    i = next((i for i, x in enumerate(v) if x[ORDER] == GAS_WAIT), None)
+    if i is None or done is None:
+        return
+    j = next((j for j in range(i, 0, -1) if v[j][ORDER] != v[i][ORDER] and v[j - 1][ORDER] in (MOVE, WAIT, 87, 150, 81) and v[j][FRAME] <= v[i][FRAME]
+              and v[j - 1][TARGET] != v[j][TARGET] and v[j][ORDER] == 79), i)
+    lead = v[j]                                           # MoveToGas(79/81) 로 바뀐 순간
+    if not any(x[CARRY] for x in v if done <= x[FRAME] <= lead[FRAME]):
+        gas["leave"].append(lead[FRAME] - done)
+    gas["first"].append(((lead[X], lead[Y]), v[i][FRAME] - lead[FRAME]))
+    arrived = entered = out = back = None
+    for a, b in zip(v[i - 1:], v[i:]):
+        f = b[FRAME]
+        if b[ORDER] == GAS_WAIT and a[ORDER] != GAS_WAIT:
+            if back is not None:
+                gas["go"].append(f - back)
+            arrived = f
+        if b[ORDER] == GAS_IN and a[ORDER] != GAS_IN:
+            if arrived is not None and f - arrived <= 5:
+                gas["enter"].append(f - arrived)
+            entered = f
+        if b[CARRY] == 2 and a[CARRY] != 2:
+            if entered is not None:
+                gas["inside"].append(f - entered)
+            out = f
+        if a[CARRY] == 2 and b[CARRY] != 2:
+            if out is not None:
+                gas["ret"].append(f - out)
+            back = f
 
 
 def main():

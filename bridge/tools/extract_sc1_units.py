@@ -14,7 +14,8 @@ ROOT = Path(__file__).resolve().parent.parent.parent
 FORK = ROOT / "third_party" / "openbw-bwapi"
 SOURCE = "bwapi/BWAPILIB/Source/UnitType.cpp"
 OUT = ROOT / "bridge" / "data" / "sc1_units.json"
-UNITS = {"probe": 64, "zealot": 65, "nexus": 154, "pylon": 156, "gateway": 160}  # BWAPI UnitType.h 의 열거 순서
+UNITS = {"probe": 64, "zealot": 65, "dragoon": 66, "nexus": 154, "pylon": 156, "assimilator": 157, "gateway": 160,
+         "core": 164}  # BWAPI UnitType.h 의 열거 순서
 
 
 def extract():

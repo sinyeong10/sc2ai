@@ -24,6 +24,7 @@ from verify_logic import FPS, NAMES  # noqa: E402
 OUT = ROOT / "data" / "sc1_commands.json"
 UNITS = (0, 3, 7, 12, 13)
 BUILD_ORDER = (1, 5, 2, 6, 14, 10, 11)
+PYLON_ROOM = 5               # OpenBW 배치 규칙(site)에서 파일런 하나 주위에 들어가는 건물 수
 SETTLE = 1900                # 마지막 건물이 완성되고 넥서스 줄(5칸)이 빌 때까지
 
 
@@ -39,9 +40,14 @@ def situations():
 
 
 def prefix(have, full):
-    """일꾼 3기를 먼저 뽑고 건물을 짓는다. full 이면 인구가 찰 때까지 일꾼을 더 뽑는다."""
+    """일꾼 3기를 먼저 뽑고 건물을 짓는다. full 이면 인구가 찰 때까지 일꾼을 더 뽑는다.
+
+    자리가 없어서 못 짓는 것은 논외다. 파일런 하나가 꽉 차는 상황에서 건물 명령을 잴 때(full 이 아닐 때)는 파일런을 하나 더 지어 둔다.
+    full 일 때는 유닛 명령만 재므로 자리가 필요 없다.
+    """
     cap = 17 if 1 in have else 9
-    return [0] * 3 + list(have) + ([0] * (cap - 7) if full else [])
+    crowded = sum(b not in (1, 5) for b in have) >= PYLON_ROOM
+    return [0] * 3 + list(have) + ([0] * (cap - 7) if full else [1] * crowded)
 
 
 def measure(env, have, full, action):

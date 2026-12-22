@@ -124,7 +124,11 @@ void BuildExecutor::onStart() {
     sh_.startRolls = 0;
     endFrame_ = -1;
     zealotsCompleted_ = 0;
+    dragoonsCompleted_ = 0;
     cyberCores_ = 0;
+    siteBlocked_.clear();
+    toGas_.clear();
+    setupRules();
     commandLog_.clear();
     workerPatch_.clear();
     patches_.clear();
@@ -147,6 +151,7 @@ void BuildExecutor::onStart() {
     // 이전 모듈 객체가 reset 을 받고 게임을 재시작한 경우: 목표·시드를 넘겨받는다(응답은 아래에서)
     if (sh_.resetPending) {
         target_ = sh_.resetTarget;
+        targetDragoons_ = sh_.resetDragoons;
         seed_ = sh_.resetSeed;
         pending_ = Pending();
         pending_.active = true;
@@ -209,6 +214,19 @@ void BuildExecutor::onStart() {
     }
 }
 
+void BuildExecutor::setupRules() {
+    rules_ = Rules();
+#ifdef OPENBW
+    const std::string want = envOr("BUILD_EXEC_RULES", "all");
+    auto on = [&](const char* name) { return want == "all" || ("," + want + ",").find("," + std::string(name) + ",") != std::string::npos; };
+    rules_.lock = on("lock");
+    rules_.site = on("site");
+    rules_.gate = on("gate");
+    rules_.gas = on("gas");
+    siteBias_ = std::atof(envOr("BUILD_EXEC_SITE_BIAS", "0.5").c_str());
+#endif
+}
+
 void BuildExecutor::onEnd(bool) {
     inGame_ = false;
     if (trace_.is_open()) trace_.close();
@@ -250,16 +268,17 @@ void BuildExecutor::openTrace() {
     for (size_t i = 0; i < patches_.size(); ++i) {
         mj::Writer p;
         p.key("patch").value(static_cast<int>(i)).key("id").value(patches_[i]->getID())
-         .key("x").value(patches_[i]->getPosition().x).key("y").value(patches_[i]->getPosition().y);
+         .key("x").value(patches_[i]->getPosition().x).key("y").value(patches_[i]->getPosition().y).key("distance").value(patches_[i]->getDistance(mainNexus_));
         trace_ << p.str() << '\n';
     }
 }
 
-// 한 줄 = [프레임, 유닛 ID, 유형, 완성, 명령, 대상 ID, 미네랄 운반, x, y]. 앞의 여섯 가지(유형~운반) 중 바뀐 것이 있을 때만 적는다
+// 한 줄 = [프레임, 유닛 ID, 유형, 완성, 명령, 대상 ID, 운반(1 미네랄, 2 가스), x, y]. 앞의 여섯 가지(유형~운반) 중 바뀐 것이 있을 때만 적는다
 void BuildExecutor::traceFrame() {
     for (auto u : myUnits()) {
         Unit t = u->getOrderTarget();
-        std::vector<int> now{u->getType().getID(), u->isCompleted(), u->getOrder().getID(), t ? t->getID() : -1, u->isCarryingMinerals()};
+        std::vector<int> now{u->getType().getID(), u->isCompleted(), u->getOrder().getID(), t ? t->getID() : -1,
+                             u->isCarryingMinerals() ? 1 : u->isCarryingGas() ? 2 : 0};
         auto it = traceLast_.find(u->getID());
         if (it != traceLast_.end() && it->second == now) continue;
         traceLast_[u->getID()] = now;
@@ -387,7 +406,7 @@ void BuildExecutor::onFrame() {
             int since = std::max(lastChangeFrame_, pending_.sinceFrame), limit = noChangeLimit();
             if (now - since >= limit) {
                 finishPending(false, "no change for " + std::to_string(limit) + " frames (waiting: "
-                              + (pending_.awaitingEnd ? "last zealot" : lastWhy_) + ")");
+                              + (pending_.awaitingEnd ? "last unit" : lastWhy_) + ")");
                 return;
             }
         }
@@ -397,7 +416,7 @@ void BuildExecutor::onFrame() {
             else if (Broodwar->getFrameCount() - lastWaitFrame_ >= waitEvery_) {
                 lastWaitFrame_ = Broodwar->getFrameCount();
                 mj::Writer w;
-                w.key("type").value("wait").key("id").value(pending_.id).key("frame").value(lastWaitFrame_).key("reason").value("awaiting last zealot");
+                w.key("type").value("wait").key("id").value(pending_.id).key("frame").value(lastWaitFrame_).key("reason").value("awaiting last unit");
                 reply(w.str());
             }
             return;
@@ -422,8 +441,7 @@ void BuildExecutor::onFrame() {
             int frame = Broodwar->getFrameCount();
             commandLog_.push_back(pending_.action);
             logObservation(pending_.action, frame);
-            int zealotsIssued = static_cast<int>(std::count(commandLog_.begin(), commandLog_.end(), 3));
-            if (pending_.action == 3 && zealotsIssued >= target_) {
+            if ((pending_.action == 3 || (pending_.action == 7 && targetDragoons_ > 0)) && goalIssued()) {
                 pending_.awaitingEnd = true;  // 종료 프레임은 onUnitComplete가 정한다
                 lastWaitFrame_ = frame;
             } else {
@@ -496,17 +514,10 @@ void BuildExecutor::onUnitComplete(Unit unit) {
         }
     } else if (t == UnitTypes::Protoss_Zealot) {
         ++zealotsCompleted_;
-        if (target_ > 0 && zealotsCompleted_ >= target_ && endFrame_ < 0) {
-            endFrame_ = Broodwar->getFrameCount();
-            logObservation(9, endFrame_);
-            if (trace_.is_open()) { traceFrame(); trace_.flush(); }
-            Broodwar->printf("target %d reached at frame %d", target_, endFrame_);
-            if (pending_.active && pending_.type == "step") {
-                if (pending_.awaitingEnd) finishPending(true, "");
-                else finishPending(false, "target reached before command");
-            }
-            episodeActive_ = false;
-        }
+        checkGoal();
+    } else if (t == UnitTypes::Protoss_Dragoon) {
+        ++dragoonsCompleted_;
+        checkGoal();
     } else if (t == UnitTypes::Protoss_Cybernetics_Core) {
         ++cyberCores_;
     } else if (t == UnitTypes::Protoss_Nexus && unit != mainNexus_) {
@@ -517,10 +528,47 @@ void BuildExecutor::onUnitComplete(Unit unit) {
         for (auto u : myUnits())
             if (u->getType().isWorker() && u->isCompleted() && !isBuilder(u) && !u->isGatheringGas() && !u->isConstructing())
                 cands.push_back(u);
+        if (rules_.gas) {
+            // 완성된 순간의 위치로 고르면 몇 프레임 차이로 다른 일꾼이 뽑힌다. 배정으로 고른다: 둘 이상 붙은 덩이, 먼 덩이부터
+            std::map<int, int> load;
+            for (auto u : cands) if (Unit p = minedPatch(u)) ++load[p->getID()];
+            auto key = [&](Unit u) {
+                Unit p = minedPatch(u);
+                return p ? std::make_pair(-load[p->getID()], -p->getDistance(mainNexus_)) : std::make_pair(-99, 0);
+            };
+            std::vector<Unit> chosen;
+            while (chosen.size() < 3 && !cands.empty()) {
+                auto it = std::min_element(cands.begin(), cands.end(), [&](Unit a, Unit b) { return key(a) != key(b) ? key(a) < key(b) : unitBefore(a, b); });
+                if (Unit p = minedPatch(*it)) --load[p->getID()];
+                chosen.push_back(*it);
+                cands.erase(it);
+            }
+            for (auto u : chosen) toGas_[u->getID()] = unit;
+            return;
+        }
         std::sort(cands.begin(), cands.end(), [&](Unit a, Unit b) { return a->getDistance(unit) < b->getDistance(unit); });
         for (size_t i = 0; i < cands.size() && i < 3; ++i) cands[i]->gather(unit);
         Broodwar->printf("assimilator done: %d workers to gas", static_cast<int>(std::min<size_t>(3, cands.size())));
     }
+}
+
+bool BuildExecutor::goalIssued() const {
+    auto issued = [&](int a) { return static_cast<int>(std::count(commandLog_.begin(), commandLog_.end(), a)); };
+    return issued(3) >= target_ && issued(7) >= targetDragoons_;
+}
+
+void BuildExecutor::checkGoal() {
+    if (target_ + targetDragoons_ <= 0 || endFrame_ >= 0) return;
+    if (zealotsCompleted_ < target_ || dragoonsCompleted_ < targetDragoons_) return;
+    endFrame_ = Broodwar->getFrameCount();
+    logObservation(9, endFrame_);
+    if (trace_.is_open()) { traceFrame(); trace_.flush(); }
+    Broodwar->printf("target %d+%d reached at frame %d", target_, targetDragoons_, endFrame_);
+    if (pending_.active && pending_.type == "step") {
+        if (pending_.awaitingEnd) finishPending(true, "");
+        else finishPending(false, "target reached before command");
+    }
+    episodeActive_ = false;
 }
 
 void BuildExecutor::onUnitDiscover(Unit unit) {
@@ -589,7 +637,8 @@ void BuildExecutor::handleMessage(const std::string& line) {
         reply(w.str());
     } else if (type == "reset") {
         target_ = m["target"].asInt(0);
-        if (target_ <= 0) { sendError(id, "target 필요", false); return; }
+        targetDragoons_ = m.count("dragoons") ? m["dragoons"].asInt(0) : 0;
+        if (target_ < 0 || targetDragoons_ < 0 || target_ + targetDragoons_ <= 0) { sendError(id, "target 필요", false); return; }
         seed_ = m.count("seed") ? m["seed"].asInt(-1) : -1;
         // 라이브 모드(사람과 함께): 게임을 재시작하지도 멈추지도 않는다. target 은 게임 시작부터 센 절대 질럿 수.
         // 보통 속도·화면 켬. 사람의 채팅은 text 메시지로 전달된다.
@@ -623,6 +672,7 @@ void BuildExecutor::handleMessage(const std::string& line) {
             sh_.resetPending = true;
             sh_.resetId = id;
             sh_.resetTarget = target_;
+            sh_.resetDragoons = targetDragoons_;
             sh_.resetSeed = seed_;
             sh_.startRolls = 0;
             wantRestart_ = true;  // 다음 onStart에서 응답
@@ -1342,7 +1392,7 @@ std::string BuildExecutor::obsJson(int id, bool accepted, bool done, int endFram
       .key("map").value(Broodwar->mapFileName())
       .key("start_player").value(Broodwar->self()->getID())
       .key("start_tile").intArray({Broodwar->self()->getStartLocation().x, Broodwar->self()->getStartLocation().y})
-      .key("zealots_completed").value(zealotsCompleted_)
+      .key("zealots_completed").value(zealotsCompleted_).key("dragoons_completed").value(dragoonsCompleted_)
       .key("gas").value(gas)
       .key("nexus_queue").value(nexusQueue).key("nexus_remaining").value(nexusRemaining)
       .key("pylons_building").intArray(pylonsBuilding).key("gateways_building").intArray(gatesBuilding)
@@ -1400,7 +1450,18 @@ void BuildExecutor::autoMine() {
         if (u->isGatheringGas() || u->isCarryingGas()) { workerPatch_.erase(u->getID()); continue; }  // 가스 일꾼: 미네랄 배정을 지운다
         // 실제로 캐러 가는 덩이로 배정을 맞춘다 (사람이 옮긴 일꾼, 덩이 바꾸기도 따라간다)
         Unit ot = u->getOrderTarget();
-        if (ot && ot->exists() && ot->getType().isMineralField()) workerPatch_[u->getID()] = ot;
+        if (rules_.gas && toGas_.count(u->getID())) {
+            Unit a = toGas_[u->getID()];
+            workerPatch_.erase(u->getID());
+            if (!u->isCarryingMinerals()) { u->gather(a); toGas_.erase(u->getID()); }
+            else if (u->getOrder() != Orders::ReturnMinerals) u->returnCargo();
+            continue;
+        }
+        auto own = workerPatch_.find(u->getID());
+        if (rules_.lock && own != workerPatch_.end() && own->second && own->second->exists() && own->second->getResources() > 0) {
+            // 도착한 덩이가 차 있으면 엔진이 옆 덩이로 보낸다. 배정된 덩이로 되돌린다
+            if (ot && ot != own->second && u->getOrder() == Orders::MoveToMinerals && !u->isCarryingMinerals()) u->gather(own->second);
+        } else if (ot && ot->exists() && ot->getType().isMineralField()) workerPatch_[u->getID()] = ot;
         if (!u->isIdle()) continue;
         auto it = workerPatch_.find(u->getID());
         Unit p = it != workerPatch_.end() ? it->second : nullptr;
@@ -1583,6 +1644,60 @@ TilePosition BuildExecutor::findBuildTile(UnitType type, TilePosition anchor, in
             }
         }
     }
+    return TilePositions::Invalid;
+}
+
+// 규칙 site: 광물 쪽 기준점에서 가장 가까운 자리. 유닛이 서 있는지는 보지 않는다. 지나가는 일꾼 때문에 자리가 바뀌면
+// 같은 명령열이 다른 판이 된다. 유닛이 막고 있으면 비킬 때까지 다시 시도한다(issueBuild)
+TilePosition BuildExecutor::siteTile(UnitType type) const {
+    if (!mainNexus_ || patches_.empty()) return TilePositions::Invalid;
+    Position n = mainNexus_->getPosition();
+    double mx = 0, my = 0;
+    for (auto m : patches_) { mx += m->getInitialPosition().x; my += m->getInitialPosition().y; }
+    mx /= patches_.size(); my /= patches_.size();
+    const double rx = n.x + (mx - n.x) * siteBias_, ry = n.y + (my - n.y) * siteBias_;
+    const int w = type.tileWidth(), h = type.tileHeight();
+    // 일꾼이 다니는 길: 넥서스와 덩이·간헐천을 잇는 선분에서 떨어져야 한다
+    auto nearLine = [&](Position c, Position g, double gap) {
+        double vx = g.x - n.x, vy = g.y - n.y, len2 = vx * vx + vy * vy;
+        double k = len2 > 0 ? std::max(0.0, std::min(1.0, ((c.x - n.x) * vx + (c.y - n.y) * vy) / len2)) : 0.0;
+        double dx = std::max(0.0, std::abs(c.x - (n.x + k * vx)) - w * 16), dy = std::max(0.0, std::abs(c.y - (n.y + k * vy)) - h * 16);
+        return dx * dx + dy * dy < gap * gap;
+    };
+    std::vector<std::pair<double, TilePosition>> spots;
+    TilePosition nt = mainNexus_->getTilePosition();
+    for (int x = nt.x - 16; x <= nt.x + 18; ++x)
+        for (int y = nt.y - 16; y <= nt.y + 18; ++y) {
+            TilePosition t(x, y);
+            if (!t.isValid() || !TilePosition(x + w - 1, y + h - 1).isValid() || badTiles_.count(x * 10000 + y)) continue;
+            Position c(x * 32 + w * 16, y * 32 + h * 16);
+            spots.push_back({(c.x - rx) * (c.x - rx) + (c.y - ry) * (c.y - ry), t});
+        }
+    std::sort(spots.begin(), spots.end());
+    for (int mode = 0; mode < 2; ++mode)
+        for (auto& s : spots) {
+            TilePosition t = s.second;
+            if (type.requiresPsi() && !Broodwar->hasPower(t, type)) continue;
+            bool ok = true;
+            for (int x = t.x; x < t.x + w && ok; ++x)
+                for (int y = t.y; y < t.y + h && ok; ++y) ok = Broodwar->isBuildable(x, y, true) && Broodwar->isExplored(x, y);
+            for (auto& b : watches_) {
+                if (!ok || !b.tile.isValid()) continue;
+                ok = t.x + w <= b.tile.x || b.tile.x + b.type.tileWidth() <= t.x || t.y + h <= b.tile.y || b.tile.y + b.type.tileHeight() <= t.y;
+            }
+            Position c(t.x * 32 + w * 16, t.y * 32 + h * 16);
+            for (auto m : patches_) if (ok && nearLine(c, m->getInitialPosition(), 40)) ok = false;
+            for (auto g : geysers_) if (ok && nearLine(c, g->getInitialPosition(), 40)) ok = false;
+            // 파일런끼리 붙으면 게이트를 놓을 전력 자리를 스스로 막는다. 5x4칸 떨어지면 짓는 순서와 상관없이 자리 수가 같다(파일런 1~4개에 4, 7, 9, 12)
+            if (ok && type == UnitTypes::Protoss_Pylon) {
+                auto close = [&](TilePosition p) { return std::abs(p.x - t.x) < 5 && std::abs(p.y - t.y) < 4; };
+                for (auto u : myUnits()) if (u->getType() == type && close(u->getTilePosition())) ok = false;
+                for (auto& b : watches_) if (b.type == type && b.tile.isValid() && close(b.tile)) ok = false;
+            }
+            // 새 일꾼은 넥서스 아래쪽으로 나온다. 넥서스 둘레 한 칸은 비운다
+            if (ok && t.x < nt.x + 5 && t.x + w > nt.x - 1 && t.y < nt.y + 4 && t.y + h > nt.y - 1) ok = false;
+            if (ok && keepsPath(t, type, mode == 0)) return t;
+        }
     return TilePositions::Invalid;
 }
 
@@ -1870,6 +1985,12 @@ Unit BuildExecutor::pickGateway(bool* waiting) const {
         else {
             int q = static_cast<int>(u->getTrainingQueue().size());
             start = q == 0 ? 0 : u->getRemainingTrainTime() + (q - 1) * 600;
+            if (rules_.gate && q > 0) {
+                // 앞 유닛이 막 나온 프레임에는 남은 시간이 0 으로 읽힌다. 그때는 줄 첫 유닛의 생산 시간 전체가 남은 것이다
+                auto line = u->getTrainingQueue();
+                start = u->getRemainingTrainTime();
+                for (size_t i = start > 0 ? 1 : 0; i < line.size(); ++i) start += line[i].buildTime();
+            }
         }
         if (start < bestStart || (start == bestStart && (u->isCompleted() != bestDone ? u->isCompleted() : unitBefore(u, best)))) { bestStart = start; best = u; bestDone = u->isCompleted(); }
     }
@@ -1991,6 +2112,7 @@ std::string BuildExecutor::impossible(int action) const {
 
 // 완성된 파일런의 전력이 닿는 곳에 자리가 있는가. 가장 느슨한 기준(길막 무시)으로 찾는다
 bool BuildExecutor::hasRoom(UnitType type) const {
+    if (rules_.site) return siteTile(type).isValid();
     int now = Broodwar->getFrameCount();
     auto it = room_.find(type.getID());
     if (it != room_.end() && now - it->second.first < 24) return it->second.second;
@@ -2204,7 +2326,7 @@ bool BuildExecutor::tryExecute(int action, std::string& why) {
             for (auto& r : requests_) if (r.state == "queued" && r.action == 1) ++coming;
             if (coming == 0 && !endsOnFailure()) { why = "fatal:no powered space (need pylon)"; return false; }
         }
-        if (why != "scouting expansion site" && why != "waiting expansion site clear") ++pending_.retries;  // 정찰·비킴 대기는 실패로 세지 않는다
+        if (why != "scouting expansion site" && why != "waiting expansion site clear" && why != "site blocked by a unit") ++pending_.retries;  // 정찰·비킴 대기는 실패로 세지 않는다
         return false;
     }
     // 명령 실행 시각은 build()를 내린 지금이다. SC2 로그도 명령 시점에 기록했다.
@@ -2226,7 +2348,12 @@ bool BuildExecutor::issueBuild(UnitType type, TilePosition anchor, Unit& builder
     Unit builder = pickBuilder(anchor, exclude);
     if (!builder) { why = "no free worker"; return false; }
     TilePosition tile = TilePositions::Invalid;
+    const bool site = rules_.site && type != UnitTypes::Protoss_Assimilator && type != UnitTypes::Protoss_Nexus;
     if (type == UnitTypes::Protoss_Assimilator) tile = anchor;
+    else if (site) {
+        tile = siteTile(type);
+        if (tile.isValid()) builder = pickBuilder(TilePosition(tile.x + type.tileWidth() / 2, tile.y + type.tileHeight() / 2), exclude);
+    }
     else if (type == UnitTypes::Protoss_Nexus) {
         // 앞마당 자리(점수 최적)에 정확히 짓는다. 안 되면 미탐사면 정찰, 아니면 비키기를 기다린다(둘 다 실패로 안 셈).
         // 예전엔 ±3칸에서 '처음 찾은' 자리로 바꿔 왼쪽 위로 치우쳤다 (2026-11-08: (94,39) 대신 (91,39)).
@@ -2291,6 +2418,8 @@ bool BuildExecutor::issueBuild(UnitType type, TilePosition anchor, Unit& builder
     if (tile == TilePositions::Invalid) { why = "no build tile"; return false; }
     if (!builder->build(type, tile)) {
         why = "build refused: " + std::string(Broodwar->getLastError().c_str());
+        // 지나가던 유닛이 막았으면 비키기를 기다린다. 오래 서 있으면(다 나온 질럿) 다른 자리로 간다
+        if (site && Broodwar->getLastError() == Errors::Unbuildable_Location && ++siteBlocked_[tile.x * 10000 + tile.y] < 48) { why = "site blocked by a unit"; return false; }
         // 검증 모드에서 선행 건물이 없어 거부된 것은 자리 탓이 아니다
         bool tileFault = !probing() || Broodwar->getLastError() == Errors::Unbuildable_Location;
         if (tileFault && type != UnitTypes::Protoss_Assimilator && type != UnitTypes::Protoss_Nexus) badTiles_.insert(tile.x * 10000 + tile.y);
