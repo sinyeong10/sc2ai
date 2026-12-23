@@ -2,8 +2,9 @@
 
     python -X utf8 bridge/test_sc1_backends.py            # 전부
     python -X utf8 bridge/test_sc1_backends.py python     # 게임이 필요 없는 것만
-    python -X utf8 bridge/test_sc1_backends.py openbw     # OpenBW 를 띄우는 것만 (빌드와 MPQ 필요). units 도 여기에 든다
+    python -X utf8 bridge/test_sc1_backends.py openbw     # OpenBW 를 띄우는 것만 (빌드와 MPQ 필요). units 와 bases 도 여기에 든다
     python -X utf8 bridge/test_sc1_backends.py units      # 프로토스의 모든 유닛을 뽑는 시험만
+    python -X utf8 bridge/test_sc1_backends.py bases      # 멀티와 큰 병력 시험만
 """
 from __future__ import annotations
 
@@ -295,6 +296,50 @@ def test_openbw_pacing_builder():
         check("맴도는 건설 일꾼을 바꿔 450프레임 안에 놓음 (예전에는 670)", len(o.extra["buildings"]["pylon"]["building"]) == 1, (asked, o.extra["watches"]))
 
 
+def test_openbw_bases():
+    """멀티 넷을 모두 편다. 막 완성된 기지도 덩이를 모두 알리고, 여섯째 넥서스는 자리가 없다(적의 본진은 자리가 아니다)."""
+    def one(start):
+        new = {}
+        with make_env("sc1-openbw", start_player=start) as env:
+            o = env.reset(1000, seed=1)
+            for a in [0] * 4 + [1] + [0] * 8 + [4] + [0] * 2 + [1] + [0] * 4 + [4, 1] + [0] * 8 + [4] + [0] * 4 + [4]:
+                o = env.step(a)
+            while o.frame < 12000 and sum(b["done"] for b in o.extra["bases"]) < 5:
+                o = env.step(8, frames=20)
+                for b in o.extra["bases"]:
+                    if b["done"]:
+                        new.setdefault((b["x"], b["y"]), (o.frame, b["patches"], min(b["left"])))
+            five = o
+            o = env.step(8, frames=600)
+            return five.frame, new, [b["workers"] for b in o.extra["bases"]], 4 in o.extra["available"], env.step(4)
+
+    with ThreadPoolExecutor(2) as ex:
+        rows = list(ex.map(one, (0, 1)))
+    check("기지 다섯을 9,200프레임 안에 폄 (예전에는 셋째부터 10,700)", all(len(r[1]) == 5 and r[0] < 9200 for r in rows), [r[0] for r in rows])
+    check("막 완성된 기지도 덩이를 모두 알림", all(sorted(p for _, p, _ in r[1].values()) == [5, 5, 8, 8, 8] and sorted(least for *_, least in r[1].values())[1] > 1400 for r in rows), [r[1] for r in rows])
+    check("일꾼 34기가 앞의 기지부터 덩이마다 2기씩 나뉨", all(r[2] == [16, 16, 2, 0, 0] for r in rows), [r[2] for r in rows])
+    check("여섯째 넥서스는 자리가 없음", all(not r[3] and not r[4].accepted and "no expansion site" in r[4].error for r in rows), [(r[3], r[4].error) for r in rows])
+
+
+def test_openbw_crowd():
+    """유닛이 많아도 게이트 앞이 막히지 않고, 인구 200까지 파일런을 지을 자리가 있다. 예전에는 드라군 60기 남짓에서 멈췄다."""
+    def one(job):
+        start, units, seq = job
+        with make_env("sc1-openbw", start_player=start) as env:
+            o = env.reset(0, units=units, seed=1)
+            for a in seq:
+                o = env.step(a)
+                if o.done or not o.accepted:
+                    break
+            return o.end_frame or (o.error, o.frame, o.extra["buildings"]["pylon"], {k: v["done"] for k, v in o.extra["units"].items() if v["done"]})
+
+    dragoons = [0] * 4 + [1] + [0] * 4 + [2, 5, 0, 0, 4, 6, 0, 0, 1, 2, 0, 0, 2, 0, 0, 1, 0, 0, 0, 0] + [1] + ([7] * 4 + [1]) * 17 + [7] * 2
+    zealots = [0] * 4 + [1] + [0] * 5 + [2, 0, 2, 0, 1, 2, 0, 1] + ([3] * 4 + [1]) * 20
+    with ThreadPoolExecutor(4) as ex:
+        rows = list(ex.map(one, [(s, {a: q.count(a)}, q) for s in (0, 1) for a, q in ((7, dragoons), (3, zealots))]))
+    check("드라군 70, 질럿 80이 모두 나옴", all(isinstance(r, int) for r in rows), rows)
+
+
 def test_openbw():
     a, b = make_env("sc1-openbw"), make_env("sc1-openbw")
     try:
@@ -333,6 +378,9 @@ if __name__ == "__main__":
         test_openbw_last()
         test_openbw_merge()
         test_openbw_pacing_builder()
+    if {"openbw", "bases"} & {*which}:
+        test_openbw_bases()
+        test_openbw_crowd()
     if "openbw" in which:
         test_openbw()
         test_failures("sc1-openbw")

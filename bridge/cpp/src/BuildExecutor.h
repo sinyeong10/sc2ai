@@ -94,6 +94,14 @@ private:
     std::string unitsJson() const;
     std::string linesJson() const;
     std::string laidOrder() const;
+    std::string basesJson() const;
+    bool geyserComing() const;
+    BWAPI::Unit scout_ = nullptr;             // 멀티 자리를 보러 간 일꾼. 그 자리의 넥서스도 짓는다
+    BWAPI::TilePosition scoutAnchor_;
+    void spreadWorkers();
+    void gatherArmy();
+    BWAPI::Position quietSpot() const;
+    mutable BWAPI::Position quietSpot_ = BWAPI::Positions::Invalid;   // 판마다 한 번 계산한다
     bool keepsPath(BWAPI::TilePosition t, BWAPI::UnitType type, bool strict = true) const;  // 길막 방지(A3). strict: 2칸 통로
     // ---- 시뮬레이터(OpenBW) 전용 규칙. 같은 명령이면 늘 같은 방식으로, 이동을 줄여 처리한다. 1.16.1 은 모두 꺼져 있다.
     // BUILD_EXEC_RULES 로 고른다: "all"(기본), "old"(모두 끔), 또는 쉼표로 이은 이름. 비교: bridge/tools/compare_rules.py
@@ -102,6 +110,7 @@ private:
         bool site = false;   // 건물 자리는 지나가는 유닛과 상관없이 광물 쪽에서 가장 가까운 칸
         bool gate = false;   // 줄이 있는 게이트를 비었다고 보지 않는다
         bool gas = false;    // 가스 일꾼 3기를 거리 대신 배정된 덩이로 고르고, 든 미네랄은 먼저 반납한다
+        bool away = false;   // 못 본 멀티 자리로 일꾼이 가는 동안 다음 명령을 받는다. 예전엔 350~750프레임을 막았다
     } rules_;
     double siteBias_ = 0.5;                      // 건물 자리의 기준점: 넥서스(0) ~ 광물 중심(1)
     void setupRules();
@@ -257,6 +266,7 @@ private:
     BWAPI::Unit mainNexus_ = nullptr;
     BWAPI::TilePosition enemyStart_ = BWAPI::TilePositions::Unknown;
     std::vector<BWAPI::Unit> patches_;             // 넥서스 근처 미네랄, 거리순
+    std::vector<BWAPI::Unit> mainPatches_;         // 그중 본진의 것
     std::vector<BWAPI::Unit> geysers_;             // 본진 간헐천 (건설 위치가 가스 길을 막지 않게)
     std::map<int, BWAPI::Unit> workerPatch_;       // 프로브 ID -> 패치
     std::vector<BWAPI::Unit> startWorkers_;  // 완성 이벤트를 받은 시작 일꾼(OpenBW). 다 모이면 정해진 순서로 배정한다

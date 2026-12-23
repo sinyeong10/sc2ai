@@ -99,6 +99,9 @@ AI(Python, 학습 PC)와 실행기(게임을 돌리는 프로세스)를 분리�
 - `extra.buildings`, `extra.units`, `extra.lines` (`sc1-openbw`): 스냅샷과 같은 꼴. 모든 프로토스 건물의 완성·건설 중 남은 시간·명령됨 경과,
   모든 유닛의 수(`done`, `in_production`, 그중 마지막이 나올 때까지의 프레임 `last`(만드는 중일 때만), `dead`, 아콘으로 합쳐진 `merged`), 생산 건물마다 새 유닛을 시작할 수 있을 때까지의 프레임(`{"gateway":[0,310],"robotics":[],"stargate":[]}`).
   건물의 남은 시간에는 소환이 끝날 때까지의 72프레임이 들어 있다. 예전에는 빠져 있어 건물마다 3초 일찍 완성된다고 알렸다.
+- `extra.bases` (`sc1-openbw`, 스냅샷에도 있음): 기지마다 `x`, `y`(넥서스의 타일), `done`, `remaining`(완성까지), `patches`(남은 덩이 수), `workers`(미네랄 일꾼),
+  `left`(덩이마다 남은 미네랄, 넥서스에서 가까운 순), `on`(`left` 와 같은 순서로 그 덩이를 캐는 일꾼 수), `geysers`, `queue`, `queue_remaining`.
+  막 완성되어 아직 시야에 없는 덩이는 처음 양으로 싣는다. 고갈을 계산할 때는 `patches` 가 아니라 `left` 를 쓴다: 덩이 8개가 모두 50씩만 남아 있을 수도 있다.
 - `extra.laid` (`sc1-openbw`, 스냅샷에도 있음): 전력이 필요한 건물의 크기를 지은 순서대로 이은 글자. `B` = 4x3칸, `S` = 3x2칸. 명령만 나간 건물은 끝에 든다. 파일런 둘레에 더 들어가는지가 이 순서에 달려 있다.
 - `extra.dragoons_completed` (`sc1-openbw`): 완성된 드라군 수. 질럿 수는 `state`에 있다.
 - `done=true`이고 `end_frame`이 있으면 목표 달성. `end_frame`은 **목표 수째 유닛이 완성된 프레임**이다.
