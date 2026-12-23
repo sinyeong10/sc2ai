@@ -3,8 +3,13 @@
     .venv/Scripts/python.exe -X utf8 rl/test_rl.py
 """
 import itertools
+import json
 import random
+import shutil
+import subprocess
 import sys
+import tempfile
+from pathlib import Path
 
 import numpy as np
 
@@ -12,6 +17,9 @@ import algos
 import formula
 from buildenv import ACTIONS, FAIL_FRAMES, INDEX, SCALE, BuildOrderEnv, goal_name, parse_goal, play, tidy
 from games import make_env, one
+
+sys.path.insert(0, str(Path(__file__).resolve().parent / "proof"))
+import prove  # noqa: E402
 
 fails = 0
 
@@ -86,9 +94,36 @@ def test_formula():
     check("유닛을 더 뽑으면 더 늦음", all(t[z, d] < t[g] for z, d in t for g in ((z + 1, d), (z, d + 1)) if g in t))
 
 
+def test_proof():
+    """최적 증명의 도구. 증명 자체는 rl/proof/prove.py 가 OpenBW 로 한다."""
+    trace = [{"patch": 0, "id": 9, "x": 1, "y": 2}, [0, 5, 64, 1, 85, 9, 0, 10, 10], [50, 5, 64, 1, 87, 9, 0, 20, 10], [130, 5, 64, 1, 90, 9, 1, 20, 10],
+             [160, 5, 64, 1, 85, 9, 0, 10, 10], [200, 7, 156, 0, 0, -1, 0, 30, 30]]
+    line = prove.encode("13", [170, 700], 1500, trace)
+    seq, frames, minerals, gas, built, workers = prove.decode(line)
+    check("기록 줄을 쓰고 다시 읽으면 같음", (seq, frames, minerals, gas, built) == ("13", [170, 700], [160], [], [(1, 200)]) and len(workers[0][1]) == 4)
+    late = [x if not isinstance(x, list) or x[0] != 160 else [161, *x[1:]] for x in trace]
+    other = prove.encode("12", [170, 800], 1600, late)
+    check("앞부분이 같은데 다르게 흐른 판을 찾아냄", prove.prefix_conflicts([line, line])[1] == [] and len(prove.prefix_conflicts([line, other])[1]) > 0)
+    done = json.loads(prove.RESULT.read_text(encoding="utf-8"))
+    check("증명 결과: 닫힌 목표의 하한 = 최고 기록", all((r["bound"] == r["best"]) == (r["state"] == "closed") and r["bound"] <= r["best"] for r in done), len(done))
+    if not shutil.which("g++"):
+        print("[건너뜀] 탐색 프로그램 시험: g++ 가 PATH 에 없다")
+        return
+    # 하한은 엔진 상수만으로 정해진다. 상수를 적어 넣고, 앞의 판에서 일꾼의 반납을 앞당기면 점검이 잡아내는지 본다
+    head = "1280 67 1.002195 9 252 2621 388 2723 324 2452 444 2532 " + "84 2612 171 2667 " * 8 + "301 601 751 520 970 670 970\n9 9 99999 25 6 7\n"
+    game = lambda back: prove.encode("1", [900], None, [{"patch": 0, "id": 9, "x": 128, "y": 2640}, [0, 5, 64, 1, 85, 9, 0, 252, 2640], [40, 5, 64, 1, 86, 9, 0, 171, 2640],
+                                                        [41, 5, 64, 1, 87, 9, 0, 171, 2640], [123, 5, 64, 1, 90, 9, 1, 171, 2640], [back, 5, 64, 1, 85, 9, 0, 252, 2640]])
+    with tempfile.TemporaryDirectory() as d:
+        exe = Path(d) / "search.exe"
+        subprocess.run(["g++", "-std=c++17", "-O1", "-static", str(prove.HERE / "search.cpp"), "-o", str(exe)], check=True)
+        codes = [subprocess.run([str(exe), "audit"], input=head + game(b), capture_output=True, text=True).returncode for b in (165, 135)]
+    check("하한보다 빠른 반납이 있으면 점검이 실패함", codes == [0, 1], codes)
+
+
 if __name__ == "__main__":
     test_env()
     test_formula()
+    test_proof()
     test_algos()
     test_optimum()
     print("실패", fails)
