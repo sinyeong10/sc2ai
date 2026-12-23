@@ -436,7 +436,7 @@ def exp_from_snapshot(P, obs, unit, target):
         done = t0 + nr + i * P["probe"]
         sim.nexus_frees[0] = done
         sim.events.append((done + P["mine_delay"], 1, 0))
-    sim.supply_used = max(used, int(ex.get("supply_issued", used))) + nq  # 실행기는 큐의 유닛까지 센다
+    sim.supply_used = max(used, int(ex["supply_issued"])) if "supply_issued" in ex else used + max(0, nq - 1)  # supply_issued 는 큐의 유닛까지 센 값이다. used 는 생산 중인 첫 유닛까지만 센다
     sim.cap_base = cap
     sim.has_pylon = cap > ss.START_CAP or int((tech.get("pylon") or {}).get("ready", 0)) > 0
     sim.pylon_done = [t0 + r for r in ex.get("pylons_building", [])]

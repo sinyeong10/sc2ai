@@ -113,8 +113,9 @@ class Goal:
 
 
 class Controller:
-    def __init__(self, client, P, log=print, eventlog=None, beam=800, status_file=None, state_file=None):
+    def __init__(self, client, P, log=print, eventlog=None, beam=800, status_file=None, state_file=None, planner="formula"):
         self.client, self.P, self.log, self.ev, self.beam = client, P, log, eventlog, beam
+        self.planner = planner          # "formula" | "beam" (live/planner.py)
         self.status_file = status_file  # 음성 게이트웨이가 읽어 "지금 뭐 하고 있어?" 에 답하는 상태 파일
         self.state_file = state_file    # 제어 루프 재시작 때 이어 받을 상태 (큐·목표·예비·일꾼 목표)
         self.last_state_key = None
@@ -217,7 +218,7 @@ class Controller:
         # 실행 전 요청은 취소하고 새로 보낸다
         n = self.client.cancel()
         chunk = min(remaining, HORIZON) if g.unit in ARMY else remaining
-        plan = plan_goal(self.P, snap, g.unit, chunk, {"beam": self.beam})
+        plan = plan_goal(self.P, snap, g.unit, chunk, {"beam": self.beam, "planner": self.planner})
         g.chunk_base = g.committed(snap)
         g.chunk = chunk
         g.plan, g.planned_at, g.replans = plan, int(snap["frame"]), g.replans + (0 if why == "new goal" else 1)

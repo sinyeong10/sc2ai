@@ -108,6 +108,7 @@ BWAPILIB은 정적 라이브러리)을 CMake에 옮겼다. 공식 예제는 동�
 | `BUILD_EXEC_LOGIC` | `1` | `0`이면 검증 모드: 논리적으로 불가능하다는 판정을 관측의 `extra.logic`에 적기만 하고, 명령을 게임에 계속 시도한다 (`tools/verify_logic.py`) |
 | `BUILD_EXEC_MAX_FRAMES` | OpenBW `0`, 1.16.1 `40000` | 판 전체 길이 제한(프레임). `0`이면 끔 |
 | `BUILD_EXEC_RULES` | `all` | OpenBW 전용. 일꾼·건물 자리 규칙. `all`, `old`(예전 규칙), 또는 `lock,site,gate,gas` 중 골라 쉼표로 잇는다. 1.16.1 에서는 무엇을 넣어도 예전 규칙이다 |
+| `BUILD_EXEC_LIVE_FRAME_MS` | `0` | OpenBW 전용. 라이브 모드의 프레임 간격(밀리초). `42`면 사람이 하는 게임의 속도로 흐른다(`rl/live_check.py`). `0`이면 있는 힘껏 돈다 |
 | `BUILD_EXEC_SITE_BIAS` | `0.5` | OpenBW 전용. 건물 자리의 기준점. 0 = 넥서스, 1 = 미네랄 중심 |
 | `BUILD_EXEC_START_PLAYER` | `-1` | 시작 자리(플레이어 번호) 고정. 다른 자리가 나오면 다시 시작한다. `-1`이면 고정하지 않음 |
 | `BUILD_EXEC_TRACE` | 없음 | 유닛 상태가 바뀔 때마다 적을 파일. 경량 시뮬레이터 보정용 |

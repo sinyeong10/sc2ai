@@ -460,7 +460,7 @@ def from_snapshot(P, obs, target_new):
         sim.nexus_free = done
         sim.events.append((done + P["mine_delay"], 1))
     # 인구: 현재 한도를 기준점으로 삼는다 (START_CAP + 8*완성 파일런 대신)
-    sim.supply_used = max(used, int(ex.get("supply_issued", used))) + nq  # 실행기는 큐의 유닛까지 센다
+    sim.supply_used = max(used, int(ex["supply_issued"])) if "supply_issued" in ex else used + max(0, nq - 1)  # supply_issued 는 큐의 유닛까지 센 값이다. used 는 생산 중인 첫 유닛까지만 센다
     sim.pylon_done = [t0 + r for r in ex.get("pylons_building", [])]
     sim.cap_base = cap
     sim.has_pylon = cap > START_CAP or bool(ex.get("pylons_ready", 0))

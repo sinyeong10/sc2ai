@@ -14,6 +14,7 @@
 #pragma once
 #include <BWAPI.h>
 
+#include <chrono>
 #include <fstream>
 #include <map>
 #include <set>
@@ -241,6 +242,8 @@ private:
     std::string logPath_;
     int waitEvery_ = 200;
     int frameSkip_ = 0;
+    int liveFrameMs_ = 0;                                  // OpenBW 라이브 모드의 프레임 간격(밀리초). 0 이면 있는 힘껏
+    std::chrono::steady_clock::time_point nextFrameAt_{};
     bool gui_ = false;
     // 인구 예약: 스타1은 큐에 넣은 유닛의 인구를 생산이 시작될 때 센다(supplyUsed 에 안 잡힘). 실행기가 내린 명령 기준으로
     // 직접 센다. 안 그러면 인구 한도를 넘는 질럿 명령이 통과해 영원히 시작되지 못하고 에피소드가 끝나지 않는다(2026-11-08).

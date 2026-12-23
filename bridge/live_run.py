@@ -37,6 +37,7 @@ def main():
     ap.add_argument("--intent-file", default=None)
     ap.add_argument("--tick-frames", type=int, default=12)
     ap.add_argument("--beam", type=int, default=800)
+    ap.add_argument("--planner", choices=("formula", "beam"), default="formula", help="formula: 본진 하나의 질럿·드라군은 수식으로, 나머지는 빔. beam: 늘 빔")
     ap.add_argument("--opening", default="0,0,0,0,1", help="게임 초반(프레임<600, 일꾼 4)이면 고정 오프닝. none 이면 없음")
     ap.add_argument("--status-file", default=str(ROOT / "results" / "live_status.json"), help="음성 게이트웨이가 읽는 상태 파일")
     ap.add_argument("--start-goals", default="dragoon:10",
@@ -81,7 +82,7 @@ def run_session(args, cfg, P, files, log):
         if changes:
             log(f"[재보정 적용] {', '.join(changes)}")
     state_file = None if args.state_file.lower() == "none" else args.state_file
-    ctrl = Controller(client, P, log=log, eventlog=ev, beam=args.beam, status_file=args.status_file, state_file=state_file)
+    ctrl = Controller(client, P, log=log, eventlog=ev, beam=args.beam, status_file=args.status_file, state_file=state_file, planner=args.planner)
     reason = "?"
     try:
         snap = client.observe()

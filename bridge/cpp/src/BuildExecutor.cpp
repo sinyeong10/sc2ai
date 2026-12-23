@@ -4,6 +4,7 @@
 #include <cstdlib>
 #include <ctime>
 #include <fstream>
+#include <thread>
 
 #include "MiniJson.h"
 
@@ -172,6 +173,7 @@ void BuildExecutor::onStart() {
     noChangeFrames_ = std::atoi(envOr("BUILD_EXEC_NO_CHANGE_FRAMES", "0").c_str());
 #endif
     logic_ = envOr("BUILD_EXEC_LOGIC", "1") != "0";
+    liveFrameMs_ = std::atoi(envOr("BUILD_EXEC_LIVE_FRAME_MS", "0").c_str());
     room_.clear();
     ended_ = false;
     lastChangeFrame_ = 0;
@@ -323,6 +325,14 @@ void BuildExecutor::onFrame() {
         restartMatch();
         return;
     }
+
+#ifdef OPENBW
+    // 창이 없는 OpenBW 는 있는 힘껏 돈다. 라이브 제어 루프를 시험할 때는 사람이 하는 게임처럼 시계에 맞춰 흐르게 한다
+    if (live_ && liveFrameMs_ > 0) {
+        nextFrameAt_ = std::max(nextFrameAt_ + std::chrono::milliseconds(liveFrameMs_), std::chrono::steady_clock::now() - std::chrono::seconds(1));
+        std::this_thread::sleep_until(nextFrameAt_);
+    }
+#endif
 
     if (trace_.is_open()) traceFrame();
     checkBuildWatches();
@@ -1246,12 +1256,14 @@ void BuildExecutor::rebalanceBases() {
     // 가스 보충
     for (auto a : myUnits()) {
         if (a->getType() != UnitTypes::Protoss_Assimilator || !a->isCompleted()) continue;
+        // 가스로 가기로 정했지만 아직 미네랄을 내려놓으러 가는 일꾼(toGas_)도 센다. 안 세면 네 번째 일꾼을 더 보낸다 (2026-12-23)
         int gasWorkers = 0;
-        for (auto u : myUnits()) if (u->getType().isWorker() && (u->isGatheringGas() || u->isCarryingGas()) && u->getDistance(a) < 400) ++gasWorkers;
+        for (auto& kv : toGas_) if (kv.second == a) ++gasWorkers;
+        for (auto u : myUnits()) if (u->getType().isWorker() && !toGas_.count(u->getID()) && (u->isGatheringGas() || u->isCarryingGas()) && u->getDistance(a) < 400) ++gasWorkers;
         std::vector<Unit> cands;
         for (auto u : myUnits())
             if (u->getType().isWorker() && u->isCompleted() && !isBuilder(u) && !u->isConstructing() && !u->isGatheringGas() && !u->isCarryingGas()
-                && !u->isCarryingMinerals() && u->getDistance(a) < 600) cands.push_back(u);
+                && !toGas_.count(u->getID()) && !u->isCarryingMinerals() && u->getDistance(a) < 600) cands.push_back(u);
         std::sort(cands.begin(), cands.end(), [&](Unit x, Unit y) { return x->getDistance(a) < y->getDistance(a); });
         for (size_t i = 0; i < cands.size() && gasWorkers < 3; ++i, ++gasWorkers) cands[i]->gather(a);
     }

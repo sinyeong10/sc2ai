@@ -1,0 +1,397 @@
+[
+ {
+  "goal": "zealot:3",
+  "planner": "beam",
+  "seed": 1,
+  "end": 3707,
+  "log": [
+   "1 [큐] zealot +3 (출처 start: 'zealot:3') → 큐 1개",
+   "16 [계획] zealot3 남은 3: worker, pylon, gateway×2, zealot×3 예상 완료 3739 (new goal, beam, 4092 candidates, 3.7s)",
+   "616 [계획] zealot3 남은 3: pylon, gateway×2, zealot×3 예상 완료 3803 (periodic, beam, 3823 candidates, 3.6s)",
+   "1216 [계획] zealot3 남은 3: gateway×2, zealot×3 예상 완료 3801 (periodic, beam, 3797 candidates, 3.2s)",
+   "1820 [계획] zealot3 남은 3: gateway, zealot×3 예상 완료 3697 (periodic, beam, 4117 candidates, 3.3s)",
+   "2424 [계획] zealot3 남은 3: zealot×3 예상 완료 3684 (periodic, beam, 4146 candidates, 3.0s)",
+   "3013 [완료] zealot3 (프레임 3013, 재계획 4회)",
+   "3171 [일꾼 보충] 7/24",
+   "3354 [일꾼 보충] 8/24",
+   "3524 [일꾼 보충] 9/24"
+  ]
+ },
+ {
+  "goal": "zealot:3",
+  "planner": "formula",
+  "seed": 1,
+  "end": 3645,
+  "log": [
+   "1 [큐] zealot +3 (출처 start: 'zealot:3') → 큐 1개",
+   "9 [계획] zealot3 남은 3: worker, pylon, gateway×2, zealot×3 예상 완료 3567 (new goal, formula, 0.0s)",
+   "610 [계획] zealot3 남은 3: pylon, gateway×2, zealot×3 예상 완료 3643 (periodic, formula, 0.0s)",
+   "1210 [계획] zealot3 남은 3: gateway×2, zealot×3 예상 완료 3675 (periodic, formula, 0.0s)",
+   "1810 [계획] zealot3 남은 3: gateway, zealot×3 예상 완료 3620 (periodic, formula, 0.0s)",
+   "2413 [계획] zealot3 남은 3: zealot×3 예상 완료 3655 (periodic, formula, 0.0s)",
+   "3017 [완료] zealot3 (프레임 3017, 재계획 4회)",
+   "3175 [일꾼 보충] 7/24",
+   "3352 [일꾼 보충] 8/24",
+   "3523 [일꾼 보충] 9/24"
+  ]
+ },
+ {
+  "goal": "zealot:3",
+  "planner": "beam",
+  "seed": 2,
+  "end": 3706,
+  "log": [
+   "1 [큐] zealot +3 (출처 start: 'zealot:3') → 큐 1개",
+   "15 [계획] zealot3 남은 3: worker, pylon, gateway×2, zealot×3 예상 완료 3739 (new goal, beam, 4092 candidates, 3.8s)",
+   "618 [계획] zealot3 남은 3: pylon, gateway×2, zealot×3 예상 완료 3804 (periodic, beam, 3825 candidates, 3.5s)",
+   "1221 [계획] zealot3 남은 3: gateway×2, zealot×3 예상 완료 3776 (periodic, beam, 3796 candidates, 3.2s)",
+   "1824 [계획] zealot3 남은 3: gateway, zealot×3 예상 완료 3671 (periodic, beam, 4124 candidates, 3.2s)",
+   "2425 [계획] zealot3 남은 3: zealot×3 예상 완료 3685 (periodic, beam, 4146 candidates, 2.9s)",
+   "3012 [완료] zealot3 (프레임 3012, 재계획 4회)",
+   "3170 [일꾼 보충] 7/24",
+   "3353 [일꾼 보충] 8/24",
+   "3523 [일꾼 보충] 9/24"
+  ]
+ },
+ {
+  "goal": "zealot:3",
+  "planner": "formula",
+  "seed": 2,
+  "end": 3645,
+  "log": [
+   "1 [큐] zealot +3 (출처 start: 'zealot:3') → 큐 1개",
+   "9 [계획] zealot3 남은 3: worker, pylon, gateway×2, zealot×3 예상 완료 3567 (new goal, formula, 0.1s)",
+   "609 [계획] zealot3 남은 3: pylon, gateway×2, zealot×3 예상 완료 3642 (periodic, formula, 0.1s)",
+   "1209 [계획] zealot3 남은 3: gateway×2, zealot×3 예상 완료 3674 (periodic, formula, 0.0s)",
+   "1815 [계획] zealot3 남은 3: gateway, zealot×3 예상 완료 3625 (periodic, formula, 0.1s)",
+   "2419 [계획] zealot3 남은 3: zealot×3 예상 완료 3661 (periodic, formula, 0.0s)",
+   "3017 [완료] zealot3 (프레임 3017, 재계획 4회)",
+   "3175 [일꾼 보충] 7/24",
+   "3352 [일꾼 보충] 8/24",
+   "3523 [일꾼 보충] 9/24"
+  ]
+ },
+ {
+  "goal": "zealot:5",
+  "planner": "beam",
+  "seed": 1,
+  "end": 4336,
+  "log": [
+   "1 [큐] zealot +5 (출처 start: 'zealot:5') → 큐 1개",
+   "13 [계획] zealot5 남은 5: worker, pylon, worker, gateway×2, zealot×5 예상 완료 4350 (new goal, beam, 3963 candidates, 4.8s)",
+   "617 [계획] zealot5 남은 5: pylon, worker, gateway×2, zealot×5 예상 완료 4416 (periodic, beam, 3779 candidates, 4.2s)",
+   "1218 [계획] zealot5 남은 5: gateway×2, zealot×5 예상 완료 4411 (periodic, beam, 3605 candidates, 3.8s)",
+   "1822 [계획] zealot5 남은 5: gateway, zealot×5 예상 완료 4253 (periodic, beam, 4233 candidates, 3.8s)",
+   "2427 [계획] zealot5 남은 5: zealot×5 예상 완료 4253 (periodic, beam, 4353 candidates, 3.3s)",
+   "3032 [계획] zealot5 남은 2: zealot×2 예상 완료 4327 (periodic, beam, 5493 candidates, 2.9s)",
+   "3520 [완료] zealot5 (프레임 3520, 재계획 5회)",
+   "3830 [일꾼 목표] 인구 막힘 → 파일런"
+  ]
+ },
+ {
+  "goal": "zealot:5",
+  "planner": "formula",
+  "seed": 1,
+  "end": 4375,
+  "log": [
+   "1 [큐] zealot +5 (출처 start: 'zealot:5') → 큐 1개",
+   "13 [계획] zealot5 남은 5: worker, pylon, gateway, worker, gateway, zealot×5 예상 완료 4275 (new goal, formula, 0.2s)",
+   "615 [계획] zealot5 남은 5: pylon, gateway, worker, gateway, zealot×5 예상 완료 4352 (periodic, formula, 0.3s)",
+   "1219 [계획] zealot5 남은 5: gateway, worker, gateway, zealot×5 예상 완료 4389 (periodic, formula, 0.2s)",
+   "1819 [계획] zealot5 남은 5: gateway, zealot×5 예상 완료 4338 (periodic, formula, 0.1s)",
+   "2422 [계획] zealot5 남은 5: zealot×5 예상 완료 4307 (periodic, formula, 0.0s)",
+   "3022 [계획] zealot5 남은 3: zealot×3 예상 완료 4301 (periodic, formula, 0.0s)",
+   "3626 [계획] zealot5 남은 1: zealot 예상 완료 4374 (periodic, formula, 0.0s)",
+   "3662 [완료] zealot5 (프레임 3662, 재계획 6회)",
+   "3996 [일꾼 목표] 인구 막힘 → 파일런"
+  ]
+ },
+ {
+  "goal": "zealot:5",
+  "planner": "beam",
+  "seed": 2,
+  "end": 4336,
+  "log": [
+   "1 [큐] zealot +5 (출처 start: 'zealot:5') → 큐 1개",
+   "13 [계획] zealot5 남은 5: worker, pylon, worker, gateway×2, zealot×5 예상 완료 4350 (new goal, beam, 3963 candidates, 4.8s)",
+   "615 [계획] zealot5 남은 5: pylon, worker, gateway×2, zealot×5 예상 완료 4414 (periodic, beam, 3777 candidates, 4.5s)",
+   "1220 [계획] zealot5 남은 5: gateway×2, zealot×5 예상 완료 4386 (periodic, beam, 3611 candidates, 3.9s)",
+   "1822 [계획] zealot5 남은 5: gateway, zealot×5 예상 완료 4253 (periodic, beam, 4233 candidates, 3.8s)",
+   "2426 [계획] zealot5 남은 5: zealot×5 예상 완료 4253 (periodic, beam, 4353 candidates, 3.2s)",
+   "3029 [계획] zealot5 남은 2: zealot×2 예상 완료 4327 (periodic, beam, 5493 candidates, 2.8s)",
+   "3519 [완료] zealot5 (프레임 3519, 재계획 5회)",
+   "3829 [일꾼 목표] 인구 막힘 → 파일런"
+  ]
+ },
+ {
+  "goal": "zealot:5",
+  "planner": "formula",
+  "seed": 2,
+  "end": 4375,
+  "log": [
+   "1 [큐] zealot +5 (출처 start: 'zealot:5') → 큐 1개",
+   "14 [계획] zealot5 남은 5: worker, pylon, gateway, worker, gateway, zealot×5 예상 완료 4276 (new goal, formula, 0.2s)",
+   "617 [계획] zealot5 남은 5: pylon, gateway, worker, gateway, zealot×5 예상 완료 4353 (periodic, formula, 0.3s)",
+   "1220 [계획] zealot5 남은 5: gateway, worker, gateway, zealot×5 예상 완료 4361 (periodic, formula, 0.2s)",
+   "1820 [계획] zealot5 남은 5: gateway, zealot×5 예상 완료 4339 (periodic, formula, 0.1s)",
+   "2423 [계획] zealot5 남은 5: zealot×5 예상 완료 4308 (periodic, formula, 0.0s)",
+   "3028 [계획] zealot5 남은 3: zealot×3 예상 완료 4301 (periodic, formula, 0.0s)",
+   "3632 [계획] zealot5 남은 1: zealot 예상 완료 4374 (periodic, formula, 0.0s)",
+   "3662 [완료] zealot5 (프레임 3662, 재계획 6회)",
+   "3996 [일꾼 목표] 인구 막힘 → 파일런"
+  ]
+ },
+ {
+  "goal": "dragoon:2",
+  "planner": "beam",
+  "seed": 1,
+  "end": 4723,
+  "log": [
+   "1 [큐] dragoon +2 (출처 start: 'dragoon:2') → 큐 1개",
+   "9 [계획] dragoon2 남은 2: worker, pylon, gateway, core, assimilator, dragoon×2 예상 완료 4990 (new goal, beam, 2655 candidates, 6.0s)",
+   "610 [계획] dragoon2 남은 2: worker, pylon, gateway×2, core, assimilator, dragoon×2 예상 완료 5009 (periodic, beam, 2547 candidates, 5.4s)",
+   "1213 [계획] dragoon2 남은 2: worker, gateway, core, assimilator, gateway, dragoon×2 예상 완료 4855 (periodic, beam, 2450 candidates, 4.6s)",
+   "1815 [계획] dragoon2 남은 2: core, assimilator, gateway, dragoon×2 예상 완료 4770 (periodic, beam, 2577 candidates, 4.3s)",
+   "2419 [계획] dragoon2 남은 2: core, assimilator, gateway, dragoon×2 예상 완료 4805 (periodic, beam, 2574 candidates, 4.0s)",
+   "3022 [계획] dragoon2 남은 2: dragoon×2 예상 완료 4615 (periodic, beam, 3786 candidates, 2.3s)",
+   "3624 [계획] dragoon2 남은 2: dragoon×2 예상 완료 4698 (periodic, beam, 3840 candidates, 2.0s)",
+   "3968 [완료] dragoon2 (프레임 3968, 재계획 6회)",
+   "3968 [일꾼 보충] 9/27",
+   "4194 [일꾼 보충] 10/27",
+   "4401 [일꾼 보충] 11/27",
+   "4577 [일꾼 보충] 12/27"
+  ]
+ },
+ {
+  "goal": "dragoon:2",
+  "planner": "formula",
+  "seed": 1,
+  "end": 4650,
+  "log": [
+   "1 [큐] dragoon +2 (출처 start: 'dragoon:2') → 큐 1개",
+   "9 [계획] dragoon2 남은 2: worker×3, pylon, worker, gateway×2, assimilator, core, dragoon×2 예상 완료 4626 (new goal, formula, 0.1s)",
+   "609 [계획] dragoon2 남은 2: worker, pylon, worker, gateway×2, assimilator, core, dragoon×2 예상 완료 4698 (periodic, formula, 0.1s)",
+   "1213 [계획] dragoon2 남은 2: worker, gateway×2, assimilator, core, dragoon×2 예상 완료 4718 (periodic, formula, 0.1s)",
+   "1815 [계획] dragoon2 남은 2: gateway, assimilator, core, dragoon×2 예상 완료 4653 (periodic, formula, 0.0s)",
+   "2420 [계획] dragoon2 남은 2: core, dragoon×2 예상 완료 4689 (periodic, formula, 0.0s)",
+   "3024 [계획] dragoon2 남은 2: dragoon×2 예상 완료 4576 (periodic, formula, 0.0s)",
+   "3627 [계획] dragoon2 남은 2: dragoon×2 예상 완료 4576 (periodic, formula, 0.0s)",
+   "3858 [일꾼 보충] 10/27",
+   "3895 [완료] dragoon2 (프레임 3895, 재계획 6회)",
+   "4035 [일꾼 보충] 11/27",
+   "4219 [일꾼 보충] 12/27",
+   "4467 [일꾼 보충] 13/27"
+  ]
+ },
+ {
+  "goal": "dragoon:2",
+  "planner": "beam",
+  "seed": 2,
+  "end": 4797,
+  "log": [
+   "1 [큐] dragoon +2 (출처 start: 'dragoon:2') → 큐 1개",
+   "8 [계획] dragoon2 남은 2: worker, pylon, gateway, core, assimilator, dragoon×2 예상 완료 4990 (new goal, beam, 2655 candidates, 5.7s)",
+   "608 [계획] dragoon2 남은 2: worker, pylon, gateway×2, core, assimilator, dragoon×2 예상 완료 5008 (periodic, beam, 2547 candidates, 6.1s)",
+   "1212 [계획] dragoon2 남은 2: worker, gateway, core, assimilator, gateway, dragoon×2 예상 완료 4854 (periodic, beam, 2450 candidates, 3.5s)",
+   "1815 [계획] dragoon2 남은 2: core, assimilator, gateway, dragoon×2 예상 완료 4747 (periodic, beam, 2577 candidates, 3.4s)",
+   "2415 [계획] dragoon2 남은 2: core, assimilator, gateway, dragoon×2 예상 완료 4801 (periodic, beam, 2574 candidates, 3.0s)",
+   "3016 [계획] dragoon2 남은 2: dragoon×2 예상 완료 4769 (periodic, beam, 3787 candidates, 1.8s)",
+   "3618 [계획] dragoon2 남은 2: dragoon×2 예상 완료 4722 (periodic, beam, 3840 candidates, 1.7s)",
+   "3978 [일꾼 보충] 9/27",
+   "4045 [완료] dragoon2 (프레임 4045, 재계획 6회)",
+   "4222 [일꾼 보충] 10/27",
+   "4412 [일꾼 보충] 11/27",
+   "4589 [일꾼 보충] 12/27"
+  ]
+ },
+ {
+  "goal": "dragoon:2",
+  "planner": "formula",
+  "seed": 2,
+  "end": 4769,
+  "log": [
+   "1 [큐] dragoon +2 (출처 start: 'dragoon:2') → 큐 1개",
+   "15 [계획] dragoon2 남은 2: worker×3, pylon, worker, gateway×2, assimilator, core, dragoon×2 예상 완료 4631 (new goal, formula, 0.1s)",
+   "619 [계획] dragoon2 남은 2: worker, pylon, worker, gateway×2, assimilator, core, dragoon×2 예상 완료 4704 (periodic, formula, 0.1s)",
+   "1224 [계획] dragoon2 남은 2: worker, gateway×2, assimilator, core, dragoon×2 예상 완료 4728 (periodic, formula, 0.0s)",
+   "1824 [계획] dragoon2 남은 2: gateway, assimilator, core, dragoon×2 예상 완료 4662 (periodic, formula, 0.0s)",
+   "2428 [계획] dragoon2 남은 2: core, dragoon×2 예상 완료 4696 (periodic, formula, 0.0s)",
+   "3030 [계획] dragoon2 남은 2: dragoon×2 예상 완료 4756 (periodic, formula, 0.0s)",
+   "3634 [계획] dragoon2 남은 2: dragoon×2 예상 완료 4696 (periodic, formula, 0.0s)",
+   "3816 [일꾼 보충] 10/27",
+   "4018 [완료] dragoon2 (프레임 4018, 재계획 6회)",
+   "4018 [일꾼 보충] 11/27",
+   "4182 [일꾼 보충] 12/27",
+   "4427 [일꾼 보충] 13/27",
+   "4727 [일꾼 목표] 인구 막힘 → 파일런"
+  ]
+ },
+ {
+  "goal": "dragoon:3",
+  "planner": "beam",
+  "seed": 1,
+  "end": 5241,
+  "log": [
+   "1 [큐] dragoon +3 (출처 start: 'dragoon:3') → 큐 1개",
+   "11 [계획] dragoon3 남은 3: worker×3, pylon, worker×2, gateway, worker, gateway, pylon, core, assimilator, gateway, dragoon×3 예상 완료 5511 (new goal, beam, 2662 candidates, 5.1s)",
+   "616 [계획] dragoon3 남은 3: pylon, worker, gateway, core, assimilator, gateway, dragoon×3 예상 완료 5313 (periodic, beam, 2492 candidates, 6.3s)",
+   "1220 [계획] dragoon3 남은 3: gateway, core, assimilator, gateway, dragoon×3 예상 완료 5318 (periodic, beam, 2405 candidates, 4.2s)",
+   "1820 [계획] dragoon3 남은 3: worker, core, assimilator, gateway, dragoon×3 예상 완료 5107 (periodic, beam, 2686 candidates, 4.0s)",
+   "2423 [계획] dragoon3 남은 3: core, assimilator, gateway, dragoon×3 예상 완료 5132 (periodic, beam, 2632 candidates, 2.7s)",
+   "3024 [계획] dragoon3 남은 3: dragoon×3 예상 완료 5052 (periodic, beam, 3090 candidates, 1.5s)",
+   "3626 [계획] dragoon3 남은 3: dragoon×3 예상 완료 5212 (periodic, beam, 3120 candidates, 1.4s)",
+   "4214 [완료] dragoon3 (프레임 4214, 재계획 6회)",
+   "4330 [일꾼 보충] 10/27",
+   "4508 [일꾼 보충] 11/27",
+   "4856 [일꾼 목표] 인구 막힘 → 파일런"
+  ]
+ },
+ {
+  "goal": "dragoon:3",
+  "planner": "formula",
+  "seed": 1,
+  "end": 5140,
+  "log": [
+   "1 [큐] dragoon +3 (출처 start: 'dragoon:3') → 큐 1개",
+   "12 [계획] dragoon3 남은 3: worker×3, pylon, worker×2, gateway×3, assimilator, core, dragoon×3 예상 완료 5105 (new goal, formula, 0.1s)",
+   "617 [계획] dragoon3 남은 3: worker, pylon, worker×2, gateway×3, assimilator, core, dragoon×3 예상 완료 5180 (periodic, formula, 0.1s)",
+   "1217 [계획] dragoon3 남은 3: worker×3, gateway×2, assimilator, gateway, core, dragoon×3 예상 완료 5116 (periodic, formula, 0.1s)",
+   "1822 [계획] dragoon3 남은 3: gateway×2, assimilator, gateway, core, dragoon×3 예상 완료 5067 (periodic, formula, 0.2s)",
+   "2428 [계획] dragoon3 남은 3: assimilator, gateway, core, dragoon×3 예상 완료 5098 (periodic, formula, 0.0s)",
+   "3034 [계획] dragoon3 남은 3: core, dragoon×3 예상 완료 5098 (periodic, formula, 0.0s)",
+   "3638 [계획] dragoon3 남은 3: dragoon×3 예상 완료 5145 (periodic, formula, 0.0s)",
+   "4242 [계획] dragoon3 남은 3: dragoon×3 예상 완료 5107 (periodic, formula, 0.0s)",
+   "4388 [완료] dragoon3 (프레임 4388, 재계획 7회)",
+   "4688 [일꾼 목표] 인구 막힘 → 파일런"
+  ]
+ },
+ {
+  "goal": "dragoon:3",
+  "planner": "beam",
+  "seed": 2,
+  "end": 5240,
+  "log": [
+   "1 [큐] dragoon +3 (출처 start: 'dragoon:3') → 큐 1개",
+   "12 [계획] dragoon3 남은 3: worker×3, pylon, worker×2, gateway, worker, gateway, pylon, core, assimilator, gateway, dragoon×3 예상 완료 5511 (new goal, beam, 2662 candidates, 6.9s)",
+   "613 [계획] dragoon3 남은 3: pylon, worker, gateway, core, assimilator, gateway, dragoon×3 예상 완료 5310 (periodic, beam, 2492 candidates, 5.2s)",
+   "1216 [계획] dragoon3 남은 3: gateway, core, assimilator, gateway, dragoon×3 예상 완료 5314 (periodic, beam, 2405 candidates, 4.4s)",
+   "1820 [계획] dragoon3 남은 3: worker, core, assimilator, gateway, dragoon×3 예상 완료 5107 (periodic, beam, 2686 candidates, 3.5s)",
+   "2424 [계획] dragoon3 남은 3: core, assimilator, gateway, dragoon×3 예상 완료 5133 (periodic, beam, 2632 candidates, 2.9s)",
+   "3024 [계획] dragoon3 남은 3: dragoon×3 예상 완료 5052 (periodic, beam, 3090 candidates, 1.4s)",
+   "3624 [계획] dragoon3 남은 3: dragoon×3 예상 완료 5210 (periodic, beam, 3120 candidates, 1.5s)",
+   "4215 [완료] dragoon3 (프레임 4215, 재계획 6회)",
+   "4330 [일꾼 보충] 10/27",
+   "4508 [일꾼 보충] 11/27",
+   "4856 [일꾼 목표] 인구 막힘 → 파일런"
+  ]
+ },
+ {
+  "goal": "dragoon:3",
+  "planner": "formula",
+  "seed": 2,
+  "end": 5128,
+  "log": [
+   "1 [큐] dragoon +3 (출처 start: 'dragoon:3') → 큐 1개",
+   "13 [계획] dragoon3 남은 3: worker×3, pylon, worker×2, gateway×3, assimilator, core, dragoon×3 예상 완료 5106 (new goal, formula, 0.2s)",
+   "617 [계획] dragoon3 남은 3: worker, pylon, worker×2, gateway×3, assimilator, core, dragoon×3 예상 완료 5180 (periodic, formula, 0.1s)",
+   "1217 [계획] dragoon3 남은 3: worker×3, gateway×2, assimilator, gateway, core, dragoon×3 예상 완료 5116 (periodic, formula, 0.1s)",
+   "1822 [계획] dragoon3 남은 3: gateway×2, assimilator, gateway, core, dragoon×3 예상 완료 5082 (periodic, formula, 0.2s)",
+   "2427 [계획] dragoon3 남은 3: assimilator, gateway, core, dragoon×3 예상 완료 5100 (periodic, formula, 0.0s)",
+   "3027 [계획] dragoon3 남은 3: core, dragoon×3 예상 완료 5108 (periodic, formula, 0.0s)",
+   "3631 [계획] dragoon3 남은 3: dragoon×3 예상 완료 5116 (periodic, formula, 0.0s)",
+   "4236 [계획] dragoon3 남은 3: dragoon×3 예상 완료 5101 (periodic, formula, 0.0s)",
+   "4377 [완료] dragoon3 (프레임 4377, 재계획 7회)",
+   "4645 [일꾼 목표] 인구 막힘 → 파일런"
+  ]
+ },
+ {
+  "goal": "dragoon:5",
+  "planner": "beam",
+  "seed": 1,
+  "end": 6155,
+  "log": [
+   "1 [큐] dragoon +5 (출처 start: 'dragoon:5') → 큐 1개",
+   "11 [계획] dragoon5 남은 5: worker×3, pylon, worker×2, gateway, worker×2, gateway, pylon×2, core, assimilator, gateway, dragoon×5 예상 완료 6364 (new goal, beam, 2573 candidates, 7.1s)",
+   "616 [계획] dragoon5 남은 5: worker, pylon, worker×2, gateway, worker×2, gateway, pylon×2, core, assimilator, gateway, dragoon×5 예상 완료 6430 (periodic, beam, 2467 candidates, 5.7s)",
+   "1221 [계획] dragoon5 남은 5: worker×3, gateway, worker, gateway, pylon×2, core, assimilator, gateway, dragoon×5 예상 완료 6422 (periodic, beam, 2413 candidates, 4.6s)",
+   "1824 [계획] dragoon5 남은 5: gateway, pylon, core, assimilator, gateway, pylon, dragoon×5 예상 완료 6313 (periodic, beam, 2192 candidates, 3.2s)",
+   "2426 [계획] dragoon5 남은 5: worker, gateway, core, assimilator, gateway, dragoon×5 예상 완료 6122 (periodic, beam, 2544 candidates, 2.1s)",
+   "3030 [계획] dragoon5 남은 5: core, assimilator, gateway, dragoon×5 예상 완료 6052 (periodic, beam, 2608 candidates, 2.0s)",
+   "3632 [계획] dragoon5 남은 5: dragoon×5 예상 완료 5918 (periodic, beam, 2834 candidates, 0.9s)",
+   "4235 [계획] dragoon5 남은 5: dragoon×5 예상 완료 6097 (periodic, beam, 2857 candidates, 1.2s)",
+   "4839 [계획] dragoon5 남은 3: dragoon×3 예상 완료 6116 (periodic, beam, 2546 candidates, 0.9s)",
+   "5403 [완료] dragoon5 (프레임 5403, 재계획 8회)",
+   "5403 [일꾼 보충] 13/27",
+   "5409 [일꾼 보충] 14/27",
+   "5709 [일꾼 보충] 15/27",
+   "6014 [일꾼 목표] 인구 막힘 → 파일런"
+  ]
+ },
+ {
+  "goal": "dragoon:5",
+  "planner": "formula",
+  "seed": 1,
+  "end": 5783,
+  "log": [
+   "1 [큐] dragoon +5 (출처 start: 'dragoon:5') → 큐 1개",
+   "10 [계획] dragoon5 남은 5: worker×3, pylon, worker×2, gateway, worker×2, gateway×2, assimilator, core, dragoon×2, pylon, dragoon×3 예상 완료 5835 (new goal, formula, 0.4s)",
+   "614 [계획] dragoon5 남은 5: worker, pylon, worker×4, gateway×3, assimilator, core, dragoon×2, pylon, dragoon×3 예상 완료 5910 (periodic, formula, 0.3s)",
+   "1217 [계획] dragoon5 남은 5: worker×4, gateway×3, assimilator, core, dragoon×2, pylon, dragoon×3 예상 완료 5906 (periodic, formula, 0.1s)",
+   "1819 [계획] dragoon5 남은 5: gateway, worker, gateway, assimilator, core, gateway, dragoon×2, pylon, dragoon×3 예상 완료 5725 (periodic, formula, 0.1s)",
+   "2422 [계획] dragoon5 남은 5: gateway, assimilator, core, gateway, dragoon×2, pylon, dragoon×3 예상 완료 5744 (periodic, formula, 0.2s)",
+   "3025 [계획] dragoon5 남은 5: core, gateway, dragoon×2, pylon, dragoon×3 예상 완료 5778 (periodic, formula, 0.1s)",
+   "3630 [계획] dragoon5 남은 5: dragoon×2, pylon, dragoon×3 예상 완료 5788 (periodic, formula, 0.0s)",
+   "4231 [계획] dragoon5 남은 3: dragoon×3 예상 완료 5771 (periodic, formula, 0.0s)",
+   "4836 [계획] dragoon5 남은 1: dragoon 예상 완료 5769 (periodic, formula, 0.0s)",
+   "5031 [완료] dragoon5 (프레임 5031, 재계획 8회)",
+   "5165 [일꾼 보충] 14/27",
+   "5282 [일꾼 보충] 15/27",
+   "5483 [일꾼 목표] 인구 막힘 → 파일런"
+  ]
+ },
+ {
+  "goal": "dragoon:5",
+  "planner": "beam",
+  "seed": 2,
+  "end": 6136,
+  "log": [
+   "1 [큐] dragoon +5 (출처 start: 'dragoon:5') → 큐 1개",
+   "11 [계획] dragoon5 남은 5: worker×3, pylon, worker×2, gateway, worker×2, gateway, pylon×2, core, assimilator, gateway, dragoon×5 예상 완료 6364 (new goal, beam, 2573 candidates, 6.2s)",
+   "614 [계획] dragoon5 남은 5: worker, pylon, worker×2, gateway, worker×2, gateway, pylon×2, core, assimilator, gateway, dragoon×5 예상 완료 6428 (periodic, beam, 2465 candidates, 5.2s)",
+   "1215 [계획] dragoon5 남은 5: worker×3, gateway, worker, gateway, pylon×2, core, assimilator, gateway, dragoon×5 예상 완료 6417 (periodic, beam, 2415 candidates, 4.2s)",
+   "1819 [계획] dragoon5 남은 5: gateway, pylon, core, assimilator, gateway, pylon, dragoon×5 예상 완료 6308 (periodic, beam, 2192 candidates, 2.9s)",
+   "2420 [계획] dragoon5 남은 5: worker, gateway, core, assimilator, gateway, dragoon×5 예상 완료 6134 (periodic, beam, 2543 candidates, 2.4s)",
+   "3025 [계획] dragoon5 남은 5: core, assimilator, gateway, dragoon×5 예상 완료 6065 (periodic, beam, 2613 candidates, 2.1s)",
+   "3629 [계획] dragoon5 남은 5: dragoon×5 예상 완료 5949 (periodic, beam, 2834 candidates, 1.2s)",
+   "4231 [계획] dragoon5 남은 5: dragoon×5 예상 완료 6093 (periodic, beam, 2854 candidates, 1.1s)",
+   "4834 [계획] dragoon5 남은 3: dragoon×3 예상 완료 6119 (periodic, beam, 2546 candidates, 0.8s)",
+   "5384 [완료] dragoon5 (프레임 5384, 재계획 8회)",
+   "5384 [일꾼 보충] 13/27",
+   "5391 [일꾼 보충] 14/27",
+   "5690 [일꾼 보충] 15/27",
+   "5996 [일꾼 목표] 인구 막힘 → 파일런"
+  ]
+ },
+ {
+  "goal": "dragoon:5",
+  "planner": "formula",
+  "seed": 2,
+  "end": 5770,
+  "log": [
+   "1 [큐] dragoon +5 (출처 start: 'dragoon:5') → 큐 1개",
+   "11 [계획] dragoon5 남은 5: worker×3, pylon, worker×4, gateway×3, assimilator, core, dragoon×2, pylon, dragoon×3 예상 완료 5836 (new goal, formula, 0.3s)",
+   "613 [계획] dragoon5 남은 5: worker, pylon, worker×4, gateway×3, assimilator, core, dragoon×2, pylon, dragoon×3 예상 완료 5910 (periodic, formula, 0.2s)",
+   "1215 [계획] dragoon5 남은 5: worker×4, gateway×3, assimilator, core, dragoon×2, pylon, dragoon×3 예상 완료 5904 (periodic, formula, 0.2s)",
+   "1818 [계획] dragoon5 남은 5: gateway, worker, gateway, assimilator, core, gateway, dragoon×2, pylon, dragoon×3 예상 완료 5724 (periodic, formula, 0.1s)",
+   "2419 [계획] dragoon5 남은 5: gateway, assimilator, core, gateway, dragoon×2, pylon, dragoon×3 예상 완료 5741 (periodic, formula, 0.1s)",
+   "3019 [계획] dragoon5 남은 5: core, gateway, dragoon×2, pylon, dragoon×3 예상 완료 5758 (periodic, formula, 0.1s)",
+   "3624 [계획] dragoon5 남은 5: dragoon×2, pylon, dragoon×3 예상 완료 5782 (periodic, formula, 0.0s)",
+   "4230 [계획] dragoon5 남은 3: dragoon×3 예상 완료 5788 (periodic, formula, 0.0s)",
+   "4834 [계획] dragoon5 남은 1: dragoon 예상 완료 5785 (periodic, formula, 0.0s)",
+   "5018 [완료] dragoon5 (프레임 5018, 재계획 8회)",
+   "5177 [일꾼 보충] 14/27",
+   "5281 [일꾼 보충] 15/27",
+   "5501 [일꾼 목표] 인구 막힘 → 파일런"
+  ]
+ }
+]

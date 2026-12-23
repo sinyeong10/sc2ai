@@ -16,10 +16,12 @@ import numpy as np
 import algos
 import formula
 from buildenv import ACTIONS, FAIL_FRAMES, INDEX, SCALE, BuildOrderEnv, goal_name, parse_goal, play, tidy
+from env import Obs
 from games import make_env, one
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "proof"))
 import prove  # noqa: E402
+from live import planner  # noqa: E402
 
 fails = 0
 
@@ -94,6 +96,24 @@ def test_formula():
     check("유닛을 더 뽑으면 더 늦음", all(t[z, d] < t[g] for z, d in t for g in ((z + 1, d), (z, d + 1)) if g in t))
 
 
+def test_resume():
+    """게임 중간의 관측에서 이어 가는 수식과, 라이브 계획기가 그것을 고르는 조건."""
+    c, off = formula.constants(), []
+    for r in json.loads((Path(__file__).resolve().parent / "test_states.json").read_text(encoding="utf-8")):    # OpenBW 에서 받아 둔 관측과 완성 시각
+        o = Obs(r["frame"], r["frame"], r["state"], extra=r["extra"])
+        off.append(round(100 * abs(formula.end_of(r["seq"], c, start=formula.resume(c, o)) / r["openbw"] - 1), 1))
+    check("중간에서 이어 간 예상 시각이 OpenBW 와 3% 안", max(off) < 3, off)
+    o.extra.update(nexus_queue=3, supply_issued=20)
+    o.state[2] = 18
+    sim = planner.ee.exp_from_snapshot(dict(planner.ee.ss.DEFAULT_PARAMS), o, "zealot", 1)
+    check("넥서스 대기열의 인구를 한 번만 셈", sim.supply_used == formula.resume(c, o).used == 20, sim.supply_used)
+    one_base = {"bases": [{"done": True, "patches": 8}], "buildings": {"nexus": {"ready": 1}, "assimilator": {"ready": 1, "left": [4000]}}}
+    two = {"bases": one_base["bases"] * 2, "buildings": {"nexus": {"ready": 2}}}
+    dry = {"bases": one_base["bases"], "buildings": {"nexus": {"ready": 1}, "assimilator": {"ready": 1, "left": [0]}}}
+    check("수식은 본진 하나의 질럿·드라군에만 씀", [planner.formula_applies(*x, c) for x in ((one_base, "dragoon"), (two, "zealot"), (dry, "dragoon"), (one_base, "dark_templar"))]
+          == [True, False, False, False])
+
+
 def test_proof():
     """최적 증명의 도구. 증명 자체는 rl/proof/prove.py 가 OpenBW 로 한다."""
     trace = [{"patch": 0, "id": 9, "x": 1, "y": 2}, [0, 5, 64, 1, 85, 9, 0, 10, 10], [50, 5, 64, 1, 87, 9, 0, 20, 10], [130, 5, 64, 1, 90, 9, 1, 20, 10],
@@ -123,6 +143,7 @@ def test_proof():
 if __name__ == "__main__":
     test_env()
     test_formula()
+    test_resume()
     test_proof()
     test_algos()
     test_optimum()
