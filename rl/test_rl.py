@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 import numpy as np
@@ -17,6 +18,7 @@ import algos
 import book
 import formula
 import macro
+import mix_rl
 from buildenv import ACTIONS, FAIL_FRAMES, INDEX, SCALE, BuildOrderEnv, goal_name, parse_goal, play, tidy
 from env import Obs
 from games import make_env, one
@@ -190,7 +192,7 @@ def test_macro():
         end, seq = formula.solve(goal, c)
         off.append(round(100 * (macro.end_of(seq, c, F) / end - 1), 1))
     check("본진 하나에서는 수식과 3% 안에서 같음", max(map(abs, off)) < 3, off)
-    x = {"workers": 32, "nexus": [11], "makers": 7, "first": 8, "step": 2, "gas": [12], "tech": 10, "spare": 4, "ahead": 1.5, "eco": 1}
+    x = {"workers": 32, "nexus": [11], "makers": {2: 7}, "rank": {}, "first": 8, "step": 2, "gas": [12], "tech": 10, "spare": 4, "ahead": 1.5, "eco": 1}
     for goal in ({3: 40}, {7: 30}, {29: 4}, {31: 3}, {3: 10, 7: 10}):
         end, seq = macro.build(goal, x, c, F)
         assert all(seq.count(a) == n for a, n in goal.items()) and seq.count(4) == 1 and macro.end_of(seq, c, F) == end < macro.NEVER, goal
@@ -212,6 +214,38 @@ def test_macro():
         assert planner.macro_start({**snap, "map": "(4)Lost Temple.scm"}) is None
     check("덩이가 마르는 중간에서 이어 간 예상 시간이 OpenBW 와 평균 5%, 최대 12% 안", sum(map(abs, off)) / len(off) < 5 and max(map(abs, off)) < 12, off)
     check("라이브 계획기는 덩이가 곧 마르거나 멀티가 있으면 macro 를 쓰고, 시키지 않으면 새 멀티를 펴지 않음", all(p == ("macro", 10, 0, True) for p in picks), picks)
+
+
+def test_mix():
+    """여러 종류를 함께 뽑는 목표: 순서 다듬기(macro.polish)와 강화학습 환경(mix_rl.MixEnv)."""
+    c, F, rng = formula.constants(), macro.sf.load(0), random.Random(3)
+    goal = {3: 6, 7: 6, 12: 2}
+    x = {"workers": 28, "nexus": [14], "makers": {2: 5}, "rank": {3: 0.2, 7: 0.1, 12: 0.5}, "first": 8, "step": 2, "gas": [12], "tech": 10, "spare": 4, "ahead": 1, "eco": 1}
+    end, seq = macro.build(goal, x, c, F)
+    better, other, n = macro.polish(seq, end, c, F, rng, time.time() + 1.5)
+    check("다듬은 순서는 더 늦지 않고, 유닛과 넥서스의 수가 그대로이며, 처음부터 다시 계산해도 같은 시각", better < end and all(other.count(a) == seq.count(a) for a in (3, 4, 7, 12))
+          and abs(macro.end_of(other, c, F) - better) < 1e-6, [round(end), round(better), n])
+    rows = macro.search((goal, 1, 0, 2, 1))
+    check("search 는 빠른 순서로, 다듬기 전의 계획도 함께 돌려줌", len(rows) > 1 and [r[0] for r in rows] == sorted(r[0] for r in rows) and all(r[1].count(a) == k for r in rows for a, k in goal.items()))
+    env = mix_rl.MixEnv({7: 2, 31: 1}, c, F)
+    can = lambda: {a for a, ok in zip(env.actions, env.mask) if ok}
+    check("처음에는 일꾼, 파일런, 넥서스만 고를 수 있음", can() == {0, 1, 4}, can())
+    while not env.done:
+        for a in [1, 2] if len(env.seq) < 2 else [rng.choice(sorted(can()))]:
+            env.step(env.index[a])
+    check("아콘은 하이템플러 둘을 먼저 뽑아야 함", env.left0 == {7: 2, 31: 1, 12: 2})
+    total, bad, done = 0.0, 0, 0
+    for _ in range(60):
+        env.reset()
+        total = 0.0
+        while not env.done:
+            i = int(rng.choice(np.flatnonzero(env.mask)))
+            total += env.step(i)
+            bad += len(env.seq) == 0
+        if env.end:
+            done += 1
+            bad += abs(total + env.end / mix_rl.SCALE) > 1e-6 or abs(macro.end_of(env.seq, c, F) - env.end) > 1e-6
+    check("한 판의 보상 합 = -완성 시각/1000, 순서만으로 같은 시각이 다시 나옴", done > 5 and not bad, [done, bad])
 
 
 def test_book():
@@ -266,6 +300,7 @@ if __name__ == "__main__":
     test_resume()
     test_field()
     test_macro()
+    test_mix()
     test_book()
     test_proof()
     test_algos()

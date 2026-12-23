@@ -321,6 +321,24 @@ def test_openbw_bases():
     check("여섯째 넥서스는 자리가 없음", all(not r[3] and not r[4].accepted and "no expansion site" in r[4].error for r in rows), [(r[3], r[4].error) for r in rows])
 
 
+def test_openbw_two_gas():
+    """가스 건물 둘이 비슷한 때 완성돼도 각각 3기로 캔다. 예전에는 둘째가 첫째로 가던 일꾼을 다시 뽑아 한쪽이 1기로 캤다 (2026-12-23)."""
+    with make_env("sc1-openbw", start_player=0) as env:
+        o = env.reset(1000, seed=1)
+        for a in [0] * 4 + [1] + [0] * 6 + [5, 4] + [0] * 4 + [1, 4, 0, 0, 4, 1] + [0] * 4:
+            o = env.step(a)
+        while sum(b["done"] and b["geysers"] > 0 for b in o.extra["bases"]) < 3:
+            o = env.step(8, frames=50)
+        for _ in range(2):
+            o = env.step(5)
+        while o.frame < 11500:
+            o = env.step(8, frames=50)
+        a, o = o, env.step(8, frames=1500)
+    left = [[x.extra["buildings"]["assimilator"]["left"][k] for x in (a, o)] for k in range(3)]
+    rate = [(x - y) / (o.frame - a.frame) for x, y in left]
+    check("가스 건물 셋이 모두 3기로 캠 (프레임마다 0.18 넘게)", len(rate) == 3 and min(rate) > 0.18, [round(r, 3) for r in rate])
+
+
 def test_openbw_crowd():
     """유닛이 많아도 게이트 앞이 막히지 않고, 인구 200까지 파일런을 지을 자리가 있다. 예전에는 드라군 60기 남짓에서 멈췄다."""
     def one(job):
@@ -380,6 +398,7 @@ if __name__ == "__main__":
         test_openbw_pacing_builder()
     if {"openbw", "bases"} & {*which}:
         test_openbw_bases()
+        test_openbw_two_gas()
         test_openbw_crowd()
     if "openbw" in which:
         test_openbw()

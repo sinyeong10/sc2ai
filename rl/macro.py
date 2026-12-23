@@ -186,7 +186,10 @@ class Grow:
             elif a == 5:
                 sites = [n[2] for n in sorted(self.nexus) if self.F["sites"][n[2]]["geysers"]]
                 self._at(end + c["gas_leave"], "gas", sites[len(self.gas)])
-                self.gas.append([end + c["gas_delay"], GEYSER])
+                # 그 기지에서 캐는 일꾼이 셋이 안 되면 다른 기지에서 걸어온다 (2026-12-23: 본진에서 600프레임쯤)
+                site, own = sites[len(self.gas)], {b.site: b.n for b in self.field.bases if b.n >= 3}
+                walk = 0 if site in own or not own else min(self.field.travel(b, site) for b in own)
+                self.gas.append([end + c["gas_delay"] + walk, GEYSER])
             else:
                 self.laid += fm.size(a)
                 if a in MAKERS:
@@ -282,9 +285,10 @@ def end_of(seq, c, F, at=None):
 
 # ---------------------------------------------------------------- 방침
 # workers  일꾼을 여기까지 뽑는다          nexus   멀티를 가는 일꾼 수 (멀티마다)
-# makers   생산 건물 수                    first   생산 건물을 늘리기 시작하는 일꾼 수, step 은 하나 더 지을 때마다 더할 일꾼 수
+# makers   생산 건물마다의 수 {건물: 수}    first   생산 건물을 늘리기 시작하는 일꾼 수, step 은 하나 더 지을 때마다 더할 일꾼 수
 # gas      가스 건물을 짓는 일꾼 수 (마다)  tech    테크를 시작하는 일꾼 수
 # eco      1 이면 workers 까지는 유닛보다 일꾼이 먼저다. 0 이면 유닛 줄이 다 찼을 때만 일꾼을 뽑는다
+# rank     같은 때에 뽑을 수 있는 유닛이 여럿이면 작은 것부터 {유닛: 값}
 # spare    미리 남겨 두는 인구. 생산 건물마다 ahead 씩 더한다. 게이트가 많으면 파일런 하나가 되는 동안 여러 개만큼의 인구를 쓴다
 def build(goal, x, c, F, at=None, limit=400):
     """방침 x 가 만드는 명령 순서와 완성 시각. at(resume) 을 주면 그 상태에서 goal 만큼 더 뽑는다. 만들지 못하면 (NEVER, ())"""
@@ -299,34 +303,34 @@ def build(goal, x, c, F, at=None, limit=400):
     first = [2] + [a for a in MAKERS if a in need and a != 2]
     while sum(left.values()) and len(seq) < limit:
         w, bases, gas = p.workers, len(p.nexus) - bases0, len(p.gas) - gas0
-        want = []                                                # (내릴 수 있는 시각, 우선순위, 명령)
+        want = []                                                # (내릴 수 있는 시각, 우선순위, 유닛의 순위, 명령)
         if bases < len(x["nexus"]) and w >= x["nexus"][bases]:
-            want.append((p.ready(4), 0, 4))
+            want.append((p.ready(4), 0, 0, 4))
         if 5 in need and gas < len(x["gas"]) and w >= x["gas"][gas]:
-            want.append((p.ready(5), 1, 5))
+            want.append((p.ready(5), 1, 0, 5))
         if w >= x["tech"]:
             for a in first:
                 if not p.lines.get(a):
-                    want.append((p.ready(a), 2, a))
-            want += [(p.ready(a), 2, a) for a in tech if a not in p.tech]
+                    want.append((p.ready(a), 2, 0, a))
+            want += [(p.ready(a), 2, 0, a) for a in tech if a not in p.tech]
         for a in makers:
             n = len(p.lines.get(a, ()))
-            if n < x["makers"] and w >= x["first"] + x["step"] * n and (a == 2 or n):
-                want.append((p.ready(a), 3, a))
+            if n < x["makers"].get(a, 1) and w >= x["first"] + x["step"] * n and (a == 2 or n):
+                want.append((p.ready(a), 3, 0, a))
         for a, n in left.items():
             if n:
                 if a in PARTS:
-                    want.append((p.ready(a), 4, a))
+                    want.append((p.ready(a), 4, 0, a))
                     continue
                 t = p.ready(a)
                 if t < NEVER:                                    # 줄이 빌 때 돈을 쓴다. 미리 넣어 두면 돈이 묶인다
                     t = max(t, min(max(g) for g in p.lines[MAKER[a]]))
-                want.append((t, 4, a))
+                want.append((t, 4, x["rank"].get(a, 0), a))
         if w < x["workers"]:
             line = min((max(n[0], n[1]) for n in p.nexus))
-            want.append((max(p.ready(0), line - 20), 2 if x["eco"] else 5, 0))
+            want.append((max(p.ready(0), line - 20), 2 if x["eco"] else 5, 0, 0))
         want = [y for y in want if y[0] < NEVER]
-        a = min(want)[2] if want else None
+        a = min(want)[3] if want else None
         total, more = sum(n for _, n in p.caps), sum(SUPPLY[b] * n for b, n in left.items()) + max(x["workers"] - w, 0)
         short = p.used + min(x["spare"] + int(x["ahead"] * sum(len(p.lines.get(a, ())) for a in makers)), more) > total and total < 200
         if short or a is None or (a in MAKERS or a in ONCE) and p.ready(a) >= NEVER:
@@ -340,18 +344,24 @@ def build(goal, x, c, F, at=None, limit=400):
 
 
 def draw(goal, extra, rng, at=None):
-    n, w0 = sum(goal.values()), at.workers if at else 4
+    w0, units, count = at.workers if at else 4, {PARTS.get(a, a) for a in goal}, {}
+    for a, n in goal.items():
+        b = MAKER[PARTS.get(a, a)]
+        count[b] = count.get(b, 0) + n * (2 if a in PARTS else 1)
     w = rng.randint(max(w0, 10), max(24, w0) + 12 * extra + (8 if at else 0))
     marks = sorted(rng.randint(max(w0, 6), max(w, 7)) for _ in range(extra))
     gas = sorted(rng.randint(max(w0, 5), w) for _ in range((not at or not at.gas) + rng.randint(0, extra + bool(at))))
-    return {"workers": w, "nexus": marks, "makers": rng.randint(1, min(10, n)), "first": rng.randint(4, 16), "step": rng.randint(0, 5), "gas": gas,
+    return {"workers": w, "nexus": marks, "makers": {b: rng.randint(1, min(10, n)) for b, n in count.items()}, "rank": {a: rng.random() for a in units}, "first": rng.randint(4, 16), "step": rng.randint(0, 5), "gas": gas,
             "tech": rng.randint(5, 14), "spare": rng.randint(1, 10), "ahead": rng.choice((0, 0.5, 1, 1.5, 2, 3)), "eco": rng.randint(0, 1)}
 
 
 def nudge(x, rng, goal):
-    y = {k: v[:] if isinstance(v, list) else v for k, v in x.items()}
+    y = {k: v.copy() if isinstance(v, (list, dict)) else v for k, v in x.items()}
     for _ in range(rng.choice((1, 1, 2, 3))):
         k = rng.choice(list(y))
+        if k == "rank":
+            y[k][rng.choice(list(y[k]))] = rng.random()
+            continue
         if k == "eco":
             y[k] = 1 - y[k]
             continue
@@ -359,7 +369,10 @@ def nudge(x, rng, goal):
             y[k] = max(0, y[k] + rng.choice((-1, -0.5, -0.25, 0.25, 0.5, 1)))
             continue
         d = rng.choice((-6, -3, -2, -1, 1, 2, 3, 6))
-        if isinstance(y[k], list):
+        if k == "makers":
+            b = rng.choice(list(y[k]))
+            y[k][b] = min(max(y[k][b] + d, 1), 12)
+        elif isinstance(y[k], list):
             if y[k]:
                 i = rng.randrange(len(y[k]))
                 y[k][i] = max(4, y[k][i] + d)
@@ -367,18 +380,59 @@ def nudge(x, rng, goal):
             if k == "gas" and rng.random() < 0.2:
                 y[k] = y[k][:-1] if len(y[k]) > 1 and rng.random() < 0.5 else sorted(y[k] + [rng.randint(5, max(y["workers"], 5))]) if len(y[k]) < 3 else y[k]
         else:
-            y[k] = max({"makers": 1, "step": 0, "spare": 1, "workers": 5}.get(k, 4), y[k] + d)
-            if k == "makers":
-                y[k] = min(y[k], 12)
+            y[k] = max({"step": 0, "spare": 1, "workers": 5}.get(k, 4), y[k] + d)
     return y
 
 
+def polish(seq, end, c, F, rng, until, at=None, every=8):
+    """방침이 만든 순서를 한 군데씩 고친다: 옮기기, 맞바꾸기, 일꾼·파일런·생산 건물을 넣거나 빼기. 넥서스의 수와 유닛의 수는 그대로다.
+    (완성 시각, 순서, 본 수). every 명령마다 상태를 남겨 두고 고친 자리의 바로 앞부터 다시 계산한다"""
+    seq, n, spare = list(seq), 0, [0, 1] + sorted({a for a in seq if a in MAKERS})
+
+    def marks(seq):
+        p, out = at.copy() if at else Grow(c, F), []
+        for i, a in enumerate(seq):
+            if i % every == 0:
+                out.append(p.copy())
+            p.add(a)
+        return out
+    saved = marks(seq)
+    while time.time() < until:
+        s, L, kind = seq[:], len(seq), rng.random()
+        i = rng.randrange(L)
+        if kind < 0.45:
+            j = min(max(i + rng.choice((-1, 1)) * rng.randint(1, 12), 0), L - 1)
+            s.insert(j, s.pop(i))
+        elif kind < 0.7:
+            j = rng.randrange(L)
+            s[i], s[j] = s[j], s[i]
+        elif kind < 0.85:
+            j = i
+            if s[i] not in spare:
+                continue
+            s.pop(i)
+        else:
+            j = i
+            s.insert(i, rng.choice(spare))
+        i = min(i, j)
+        if s == seq:
+            continue
+        n += 1
+        p = saved[min(i // every, len(saved) - 1)].copy()
+        if all(p.add(a) and p.done < end + 1e-6 for a in s[min(i // every, len(saved) - 1) * every:]) and (p.done, len(s)) <= (end, L):
+            if p.done < end - 1e-6 or len(s) < L or rng.random() < 0.2:          # 동점은 가끔만 옮겨 다닌다
+                seq, end, saved = s, p.done, marks(s)
+    return end, tuple(seq), n
+
+
 def search(job):
-    """기지를 1 + extra 곳 쓰는 방침 가운데 빠른 것들 [(완성 시각, 순서, 방침, 본 수)]. 무작위로 시작해 조금씩 고친다"""
+    """기지를 1 + extra 곳 쓰는 계획 가운데 빠른 것들 [(완성 시각, 순서, 방침, 본 수)].
+    방침을 무작위로 시작해 조금씩 고치고(시간의 35%), 가장 좋은 것의 순서를 한 군데씩 더 고친다. 고치기 전의 것도 함께 낸다:
+    수식에 맞춰 다듬은 순서가 실제로도 빠른지는 OpenBW 에서 고른다"""
     goal, extra, start, seconds, seed, at = (*job, None)[:6]
     c, F, rng, t0 = fm.constants(), sf.load(start), random.Random(seed), time.time()
     pool, n = [], 0
-    while time.time() - t0 < 0.25 * seconds or len(pool) < 8:
+    while time.time() - t0 < 0.25 * seconds or len(pool) < 8 and time.time() - t0 < seconds:
         x = draw(goal, extra, rng, at)
         end, seq = build(goal, x, c, F, at)
         n += 1
@@ -389,13 +443,19 @@ def search(job):
     if not pool:
         return []
     pool = sorted(pool, key=lambda y: y[:2])[:6]
-    while time.time() - t0 < seconds:
+    while time.time() - t0 < 0.35 * seconds:
         i = rng.randrange(len(pool))
         x = nudge(pool[i][3], rng, goal)
         end, seq = build(goal, x, c, F, at)
         n += 1
-        if end < NEVER and seq.count(4) == extra and (end, len(seq)) <= pool[i][:2]:
-            pool[i] = end, len(seq), seq, x
+        if end < NEVER and seq.count(4) == extra and all(seq != y[2] for y in pool):
+            worst = max(range(len(pool)), key=lambda j: pool[j][:2])
+            if (end, len(seq)) <= pool[worst][:2]:
+                pool[worst] = end, len(seq), seq, x
+    end, _, seq, x = min(pool, key=lambda y: y[:2])
+    end, seq, more = polish(seq, end, c, F, rng, t0 + seconds, at)
+    pool.append((end, len(seq), seq, x))
+    n += more
     out = {}
     for end, _, seq, x in sorted(pool, key=lambda y: y[:2]):
         out.setdefault(seq, (end, seq, x, n))

@@ -605,7 +605,8 @@ void BuildExecutor::onUnitComplete(Unit unit) {
         // 가스 일꾼 3기: 가장 가까운 미네랄 일꾼(건설 중·가스 중 제외). 이후 A1·A2 는 가스 일꾼을 건드리지 않는다
         std::vector<Unit> cands;
         for (auto u : myUnits())
-            if (u->getType().isWorker() && u->isCompleted() && !isBuilder(u) && !u->isGatheringGas() && !u->isConstructing())
+            // 다른 가스 건물로 가기로 한 일꾼(toGas_)은 뺀다. 둘이 비슷한 때 완성되면 같은 일꾼을 다시 뽑아 한쪽이 끝까지 1기로 캤다 (2026-12-23)
+            if (u->getType().isWorker() && u->isCompleted() && !isBuilder(u) && !u->isGatheringGas() && !u->isConstructing() && !toGas_.count(u->getID()))
                 cands.push_back(u);
         if (rules_.gas) {
             // 완성된 순간의 위치로 고르면 몇 프레임 차이로 다른 일꾼이 뽑힌다. 배정으로 고른다: 둘 이상 붙은 덩이, 먼 덩이부터
