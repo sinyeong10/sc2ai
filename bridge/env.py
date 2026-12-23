@@ -195,6 +195,11 @@ class RemoteBackend(BuildEnv):
         return out
 
     def reset(self, target, **kw):
+        """units: 질럿과 드라군이 아닌 목표 {행동 번호: 수}"""
+        if kw.get("units"):
+            kw["units"] = ",".join(f"{a}:{n}" for a, n in kw["units"].items())
+        else:
+            kw.pop("units", None)
         msg_id = self.next_id
         self.next_id += 1
         try:

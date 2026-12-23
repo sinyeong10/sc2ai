@@ -2,7 +2,8 @@
 
     python -X utf8 bridge/test_sc1_backends.py            # 전부
     python -X utf8 bridge/test_sc1_backends.py python     # 게임이 필요 없는 것만
-    python -X utf8 bridge/test_sc1_backends.py openbw     # OpenBW 를 띄우는 것만 (빌드와 MPQ 필요)
+    python -X utf8 bridge/test_sc1_backends.py openbw     # OpenBW 를 띄우는 것만 (빌드와 MPQ 필요). units 도 여기에 든다
+    python -X utf8 bridge/test_sc1_backends.py units      # 프로토스의 모든 유닛을 뽑는 시험만
 """
 from __future__ import annotations
 
@@ -19,6 +20,7 @@ import openbw_backend as ob  # noqa: E402
 import sc1_config as cfg  # noqa: E402
 import verify_logic  # noqa: E402
 from env import make_env, run_sequence  # noqa: E402
+from sc1_tech import MAKER, NAME, PARTS, TIME, UNITS, chain  # noqa: E402
 
 N5 = [0, 0, 1, 2, 2, 3, 3, 3, 3, 3]
 fails = 0
@@ -194,6 +196,105 @@ def test_openbw_stuck_builder():
             check(why, end is not None and end < limit, end)
 
 
+def unit_line(unit, n):
+    """유닛 n 기를 뽑는 단순한 명령열: 일꾼, 필요한 건물, 넉넉한 파일런, 유닛. 최적화하지 않는다."""
+    need, part = chain([unit]), PARTS.get(unit)
+    techs = [a for a in (2, 5, 6, 21, 18, 10, 11, 19, 20, 22, 23) if a in need]
+    return [0] * 4 + [1] + [0] * 3 + techs[:3] + [1] * (1 + n) + techs[3:] + ([part] * 2 * n if part else []) + [unit] * n
+
+
+def test_openbw_units():
+    """모든 유닛이 실제로 나오는가. 선행 관계(sc1_tech.py)가 하나라도 틀리면 엔진이 받지 않는다."""
+    def one(unit):
+        out = []
+        with make_env("sc1-openbw") as env:
+            o = env.reset(0, units={unit: 2}, seed=1)
+            for a in unit_line(unit, 2):
+                o = env.step(a)
+                if o.done or not o.accepted:
+                    break
+            made = o.extra["units"].get(NAME[unit], {}) if o.extra else {}
+            out.append((NAME[unit], o.end_frame, o.error, made.get("done")))
+            if unit in MAKER:                                  # 만드는 건물이 없으면 바로 거절한다
+                env.reset(0, units={unit: 1}, seed=1)
+                o = env.step(unit)
+                out.append((NAME[unit] + " 건물 없이", None if o.accepted else 1, o.error, 2))
+        return out
+
+    with ThreadPoolExecutor(8) as ex:
+        rows = [r for x in ex.map(one, UNITS) for r in x]
+    bad = [r for r in rows if not r[1] or r[3] != 2]
+    check(f"유닛 {len(UNITS)}종이 2기씩 나오고, 건물이 없으면 거절", not bad and len(rows) == 2 * len(UNITS) - len(PARTS), bad or "")
+    with make_env("sc1-openbw") as env:
+        for text in ("99:1", "12:0", "2:1", "abc"):
+            check(f"잘못된 목표 '{text}' 는 오류", raises(RuntimeError, lambda: env._call({"type": "reset", "target": 0, "units": text, "id": 0}) and env.reset(0), "target"))
+        # 건물의 남은 시간: 소환(71프레임)까지 세어, 말한 프레임에 완성되는가
+        o = play(env, 9, [0, 0, 0, 1, 2])[-1]
+        o = env.step(8, frames=300)
+        left = o.extra["buildings"]["gateway"]["building"][0]
+        before, after = env.step(8, frames=left - 3), env.step(8, frames=3)
+        ready = lambda o: o.extra["buildings"]["gateway"]["ready"]
+        check("게이트의 남은 시간이 실제와 맞음", (ready(before), ready(after)) == (0, 1), (left, ready(before), ready(after)))
+
+
+def test_openbw_laid():
+    """지은 순서를 관측에 싣는다. 명령만 나간 건물도 든다."""
+    with make_env("sc1-openbw") as env:
+        o = play(env, 9, [0, 0, 0, 1, 2, 5, 6, 0, 0, 10, 2])[-1]
+        check("지은 순서: 게이트, 코어, 시타델, 게이트", o.extra["laid"] == "BSSB", o.extra["laid"])
+
+
+def test_openbw_last():
+    """만들고 있는 유닛마다 언제 나오는지를 종류별로 싣는다. 게이트 하나에 질럿, 드라군이 줄 서 있으면 드라군은 둘의 시간만큼 뒤다."""
+    with make_env("sc1-openbw") as env:
+        o = play(env, 9, [0, 0, 0, 1, 2, 5, 0, 0, 6, 0, 1, 3, 7])[-1]
+        u = o.extra["units"]
+        check("유닛마다 나올 때까지의 시간", "last" not in u["reaver"] and u["dragoon"]["in_production"] == 1 and u["dragoon"]["last"] == max(o.extra["lines"]["gateway"]) > TIME[7]
+              and u["zealot"]["last"] == u["dragoon"]["last"] - TIME[7], (u["zealot"], u["dragoon"], o.extra["lines"]))
+
+
+def test_openbw_merge():
+    """템플러 여럿을 연달아 합쳐도 서로 막혀 멈추지 않는다. 합치러 가는 템플러는 공격 명령을 받지 않는다."""
+    def one(job):
+        whole, extra, attack = job
+        with make_env("sc1-openbw") as env:
+            env.reset(0, units={whole: 2}, seed=1)
+            o = None
+            for a in [0] * 4 + [1] + [0] * extra + [2, 5, 6, 1, 10, 11, 1, 1] + [PARTS[whole]] * 4:
+                o = env.step(a)
+            while o.extra["units"][NAME[PARTS[whole]]]["done"] < 4 and o.accepted:      # 넷이 다 나온 뒤부터 잰다
+                o = env.step(8, frames=200)
+            if whole not in o.extra["ready"]:
+                return job, "ready 에 없음"
+            at = o.frame
+            env.step(whole)
+            if attack:
+                env._call({"type": "army", "op": "attack"})
+            o = env.step(whole)
+            t, u = o.extra["units"][NAME[PARTS[whole]]], o.extra["units"][NAME[whole]]
+            return job, o.end_frame and o.end_frame - at, o.error, (u["done"], t["done"], t["dead"], t["merged"])
+
+    with ThreadPoolExecutor(6) as ex:
+        rows = list(ex.map(one, [(w, k, t) for w in PARTS for k, t in ((0, False), (2, True), (3, False))]))
+    bad = [r for r in rows if len(r) < 4 or not r[1] or r[1] > 1200 or r[3] != (2, 0, 0, 4)]
+    with make_env("sc1-openbw", start_player=1) as env:        # 두 게이트 사이에서 한쪽이 흔들리며 다가가지 못하던 판
+        env.reset(0, units={31: 1}, seed=1)
+        for a in (0, 0, 0, 1, 0, 2, 5, 0, 6, 0, 10, 2, 11, 12, 12, 31):
+            o = env.step(a)
+        check("P2 에서 떨어져 나온 템플러 둘도 합침", o.end_frame is not None and o.end_frame < 7300, o.end_frame or o.error)
+    check("템플러 넷을 연달아 합쳐 아콘 둘, 다크아콘 둘. 죽은 것으로 세지 않음", not bad, bad or [r[1] for r in rows])
+
+
+def test_openbw_pacing_builder():
+    """멈추지 않고 한자리를 맴도는 건설 일꾼도 바꾼다. P2 에서 파일런 하나에 600프레임을 잃었다."""
+    with make_env("sc1-openbw", start_player=1) as env:
+        o = env.reset(0, units={27: 1}, seed=1)
+        for a in (0, 0, 0, 1, 5, 2, 0, 6, 0, 0, 10, 0, 0, 0, 11, 1, 12, 2, 12, 12, 12, 12, 12, 1):
+            o = env.step(a)
+        asked, o = o.frame, env.step(8, frames=450)
+        check("맴도는 건설 일꾼을 바꿔 450프레임 안에 놓음 (예전에는 670)", len(o.extra["buildings"]["pylon"]["building"]) == 1, (asked, o.extra["watches"]))
+
+
 def test_openbw():
     a, b = make_env("sc1-openbw"), make_env("sc1-openbw")
     try:
@@ -226,6 +327,12 @@ if __name__ == "__main__":
         test_config()
         test_failures("sc1-python")
         test_available("sc1-python")
+    if {"openbw", "units"} & {*which}:
+        test_openbw_units()
+        test_openbw_laid()
+        test_openbw_last()
+        test_openbw_merge()
+        test_openbw_pacing_builder()
     if "openbw" in which:
         test_openbw()
         test_failures("sc1-openbw")

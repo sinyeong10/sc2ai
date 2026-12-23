@@ -21,10 +21,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 from env import make_env  # noqa: E402
+from sc1_tech import KOREAN, NAME  # noqa: E402
 
 FPS = 24                     # Fastest 는 초당 23.8 프레임. 올림해서 10분보다 짧아지지 않게 한다
 NAMES = {0: "일꾼", 1: "파일런", 2: "게이트", 3: "질럿", 4: "넥서스", 5: "가스", 6: "코어", 7: "드라군", 10: "시타델", 11: "기록보관소",
          12: "하이템플러", 13: "다크템플러", 14: "포지", 15: "공업", 16: "방업", 17: "쉴드업"}
+LATE = {a: KOREAN[k] for a, k in NAME.items() if a >= 18}      # 로보틱스, 스타게이트 쪽과 아콘
+NAMES.update(LATE)
 BASIC = (0, 1, 2, 3)
 W = [0, 0, 0, 0]             # 테크 상황은 수입을 위해 일꾼을 먼저 뽑는다
 
@@ -47,13 +50,22 @@ def full_cases():
 
 def tech_cases():
     """테크 건물 조합마다 모든 명령을 하나씩. 앞선 명령만으로 이미 막히는 조합은 실행 때 걸러진다."""
-    actions = [a for a in NAMES]
+    actions = [a for a in NAMES if a not in LATE]
     bases = [[], [1], [1, 2], [1, 5], [1, 2, 5], [1, 2, 6], [1, 2, 5, 6], [1, 2, 5, 6, 10], [1, 2, 5, 6, 10, 11], [1, 14], [1, 5, 14], [4]]
     out = [(W + b, a) for b in bases for a in actions]
     out += [(W + [1, 5, 14, u], u) for u in (15, 16, 17)]                                   # 2레벨은 기록보관소가 필요
     out += [([0] * 5 + [4], 0), ([0] * 4 + [4, 0], 0), ([1, 2, 0, 3, 3, 3, 3, 3, 3, 4], 3)]  # 넥서스도 인구를 준다
     out += [(W + [1, 5, 2, 2, 2, 2, 2], a) for a in (6, 14)] + [(W + [1, 5, 2, 2, 2, 2, 2, 6], 14)]   # 게이트로 찬 자리에 작은 건물
     return out
+
+
+def unit_cases():
+    """로보틱스, 스타게이트 쪽 건물과 유닛, 아콘. 선행 건물의 조합마다 하나씩"""
+    core, hall = W + [1, 5, 2, 6, 1], [10, 11]
+    out = [(b, a) for b in ([], W + [1, 5, 2], core, core + [18], core + [18, 19], core + [18, 20], core + [21], core + [21, 22], core + hall, core + hall + [21], core + hall + [21, 23]) for a in LATE]
+    for part, whole in ((12, 31), (13, 32)):
+        out += [(core + hall + [part] * n, a) for n in (1, 2, 3) for a in (31, 32)] + [(core + hall + [part] * 3 + [whole], whole), (core + hall + [1] + [part] * 4 + [whole], whole)]
+    return out + [(core + hall + [12, 13], a) for a in (31, 32)]
 
 
 def long_cases():
@@ -147,15 +159,15 @@ def main():
     ap.add_argument("--backend", default="sc1-openbw", choices=["sc1-openbw", "sc1-python"])
     ap.add_argument("--map")
     ap.add_argument("--minutes", type=float, default=10)
-    ap.add_argument("--sets", default=None, help="basic,full,tech,long 중에서. 기본: sc1-openbw 는 전부, sc1-python 은 basic,full")
+    ap.add_argument("--sets", default=None, help="basic,full,tech,units,long 중에서. 기본: sc1-openbw 는 전부, sc1-python 은 basic,full")
     ap.add_argument("--depth", type=int, default=None, help="basic 의 앞 명령열 길이 (기본 openbw 3, python 6)")
     ap.add_argument("--jobs", type=int, default=6)
     ap.add_argument("-v", action="store_true", help="한 가지씩 걸린 시간과 결과를 찍는다")
     a = ap.parse_args()
     openbw = a.backend == "sc1-openbw"
-    sets = (a.sets or ("basic,full,tech,long" if openbw else "basic,full")).split(",")
+    sets = (a.sets or ("basic,full,tech,units,long" if openbw else "basic,full")).split(",")
     depth = a.depth if a.depth is not None else (3 if openbw else 6)
-    make = {"basic": lambda: basic_cases(depth), "full": full_cases, "tech": tech_cases, "long": long_cases}
+    make = {"basic": lambda: basic_cases(depth), "full": full_cases, "tech": tech_cases, "units": unit_cases, "long": long_cases}
     cases = dedupe(c for s in sets for c in make[s]())
     frames = int(a.minutes * 60 * FPS)
     t = time.time()

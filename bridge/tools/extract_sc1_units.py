@@ -15,7 +15,10 @@ FORK = ROOT / "third_party" / "openbw-bwapi"
 SOURCE = "bwapi/BWAPILIB/Source/UnitType.cpp"
 OUT = ROOT / "bridge" / "data" / "sc1_units.json"
 UNITS = {"probe": 64, "zealot": 65, "dragoon": 66, "nexus": 154, "pylon": 156, "assimilator": 157, "gateway": 160,
-         "core": 164}  # BWAPI UnitType.h 의 열거 순서
+         "core": 164,
+         "corsair": 60, "dark_templar": 61, "dark_archon": 63, "high_templar": 67, "archon": 68, "shuttle": 69, "scout": 70, "arbiter": 71,
+         "carrier": 72, "reaver": 83, "observer": 84, "robotics": 155, "observatory": 159, "citadel": 163, "archives": 165, "forge": 166,
+         "stargate": 167, "fleet_beacon": 169, "tribunal": 170, "support_bay": 171}  # BWAPI UnitType.h 의 열거 순서
 
 
 def extract():

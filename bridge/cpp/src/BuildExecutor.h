@@ -36,6 +36,7 @@ struct ExecutorShared {
     int resetId = -1;
     int resetTarget = 0;
     int resetDragoons = 0;
+    std::map<int, int> resetGoal;
     int resetSeed = -1;
     int nextRequestId = 100000;  // 라이브 요청 고유 id (프로세스 수명)
     int games = 0;               // 이 프로세스에서 시작한 게임 수 (game_id 에 쓴다)
@@ -84,7 +85,15 @@ private:
     int supplyInUse() const;      // supplyUsed() + queuedSupply()
     BWAPI::Unit pickBuilder(BWAPI::TilePosition near, const std::vector<int>* exclude = nullptr) const;
     BWAPI::TilePosition findBuildTile(BWAPI::UnitType type, BWAPI::TilePosition anchor, int maxRadius, BWAPI::Unit builder, int pathMode = 0) const;
-    BWAPI::Unit pickGateway(bool* waiting = nullptr) const;
+    BWAPI::Unit pickProducer(BWAPI::UnitType maker, bool* waiting = nullptr) const;
+    int lineLeft(BWAPI::Unit producer) const;
+    int buildLeft(BWAPI::Unit building) const;
+    std::map<int, int> warpFrom_;                   // 건물 -> 남은 시간이 0 인 것을 처음 본 프레임
+    int partsLeft(BWAPI::UnitType whole, bool now) const;   // 아콘 재료로 쓸 수 있는 템플러 수
+    bool tryMerge(BWAPI::UnitType whole, std::string& why);
+    std::string unitsJson() const;
+    std::string linesJson() const;
+    std::string laidOrder() const;
     bool keepsPath(BWAPI::TilePosition t, BWAPI::UnitType type, bool strict = true) const;  // 길막 방지(A3). strict: 2칸 통로
     // ---- 시뮬레이터(OpenBW) 전용 규칙. 같은 명령이면 늘 같은 방식으로, 이동을 줄여 처리한다. 1.16.1 은 모두 꺼져 있다.
     // BUILD_EXEC_RULES 로 고른다: "all"(기본), "old"(모두 끔), 또는 쉼표로 이은 이름. 비교: bridge/tools/compare_rules.py
@@ -132,6 +141,15 @@ private:
     // 목표는 질럿 target_ 기와 드라군 targetDragoons_ 기가 모두 완성되는 것 (reset 의 target, dragoons)
     int targetDragoons_ = 0;
     int dragoonsCompleted_ = 0;
+    std::map<int, int> goal_;       // 그 밖의 유닛 목표: 행동 번호 -> 수 (reset 의 units)
+    std::map<int, int> made_;       // 유닛 종류마다 완성된 수
+    int madeOf(BWAPI::UnitType t) const;
+    std::set<int> merging_;         // 아콘으로 합치라고 시킨 템플러
+    struct Merge { BWAPI::Unit a, b; BWAPI::UnitType whole; int frame; BWAPI::Position pa, pb, spot; int tries; bool walking; int nearest, nearFrame; };
+    std::vector<Merge> merges_;     // 아직 합쳐지지 않은 쌍
+    std::set<int> summoned_;        // 소환이 끝난 아콘
+    void checkMerges();
+    BWAPI::Position openSpot(BWAPI::Unit a, BWAPI::Unit b, BWAPI::Position at, int skip) const;
     void checkGoal();               // 유닛이 완성될 때마다: 목표를 채웠으면 판을 끝낸다
     bool goalIssued() const;        // 목표 수만큼의 생산 명령을 모두 내렸다
     int cyberCores_ = 0;
@@ -163,6 +181,8 @@ private:
         int requestId = -1;      // 라이브 v2: 이 건설을 요구한 요청
         BWAPI::Position from;    // 일꾼이 마지막으로 움직인 곳과 때. 오래 그대로면 갇힌 것이다
         int movedFrame = 0;
+        BWAPI::Position area;    // 한자리를 맴도는지 보는 기준점과, 거기서 벗어난 때
+        int areaFrame = 0;
     };
     // ---- 라이브 v2: 비동기 요청. 수명 queued → issued(건물: 놓일 때까지) → done | failed(사유)
     struct Request {

@@ -1,9 +1,11 @@
 #include "BuildExecutor.h"
 
 #include <algorithm>
+#include <cstdio>
 #include <cstdlib>
 #include <ctime>
 #include <fstream>
+#include <sstream>
 #include <thread>
 
 #include "MiniJson.h"
@@ -19,6 +21,8 @@ const int kBuildConfirmFrames = 600;   // 건설 명령 뒤 건물이 생기지 
 const int kMaxStartRolls = 64;         // 원하는 시작 자리를 찾아 다시 시작하는 상한 (2인 맵이면 평균 2번)
 const int kJammedFrames = 60;          // 건설 일꾼이 이만큼 제자리면 갇힌 것. 정상이면 늦어도 47프레임 안에 움직인다 (OpenBW 562건 실측, 2026-12-23)
 const int kGasConfirmFrames = 8;       // 가스로 가라는 명령이 먹었는지 이만큼 뒤에 확인한다. 무시되는 때가 있다
+const int kPacingFrames = 200;         // 120 이면 곧 도착할 일꾼까지 바꿔 멀쩡한 330판 중 9판이 달라졌다. 이만큼 지나도 kPacingRange 를 벗어나지 못하면 한자리를 맴도는 것. 제자리 검사로는 못 잡는다 (2026-12-23, P2 에서 600프레임을 잃음)
+const int kPacingRange = 64;
 const int kReissueInterval = 24;       // 재발행 최소 간격(프레임). 매 프레임 재발행하면 프로브를 순식간에 다 써 버린다
 
 const char* kActionNames[] = {"worker", "pylon", "gateway", "zealot"};
@@ -43,9 +47,48 @@ UnitType typeOf(int action) {
         case 12: return UnitTypes::Protoss_High_Templar;
         case 13: return UnitTypes::Protoss_Dark_Templar;
         case 14: return UnitTypes::Protoss_Forge;
+        case 18: return UnitTypes::Protoss_Robotics_Facility;
+        case 19: return UnitTypes::Protoss_Robotics_Support_Bay;
+        case 20: return UnitTypes::Protoss_Observatory;
+        case 21: return UnitTypes::Protoss_Stargate;
+        case 22: return UnitTypes::Protoss_Fleet_Beacon;
+        case 23: return UnitTypes::Protoss_Arbiter_Tribunal;
+        case 24: return UnitTypes::Protoss_Shuttle;
+        case 25: return UnitTypes::Protoss_Reaver;
+        case 26: return UnitTypes::Protoss_Observer;
+        case 27: return UnitTypes::Protoss_Scout;
+        case 28: return UnitTypes::Protoss_Corsair;
+        case 29: return UnitTypes::Protoss_Carrier;
+        case 30: return UnitTypes::Protoss_Arbiter;
+        case 31: return UnitTypes::Protoss_Archon;
+        case 32: return UnitTypes::Protoss_Dark_Archon;
         default: return UnitTypes::None;
     }
 }
+const int kLastAction = 32;
+const int kWarpFrames = 72;      // 건물의 남은 시간이 0 이 된 뒤 완성까지
+
+// 관측과 스냅샷에 싣는 이름. 파이썬의 bridge/live/intents.py 와 같다
+struct Named { const char* key; UnitType t; };
+const std::vector<Named> kBuildings = {
+    {"nexus", UnitTypes::Protoss_Nexus}, {"pylon", UnitTypes::Protoss_Pylon}, {"gateway", UnitTypes::Protoss_Gateway},
+    {"assimilator", UnitTypes::Protoss_Assimilator}, {"core", UnitTypes::Protoss_Cybernetics_Core},
+    {"citadel", UnitTypes::Protoss_Citadel_of_Adun}, {"archives", UnitTypes::Protoss_Templar_Archives},
+    {"forge", UnitTypes::Protoss_Forge}, {"robotics", UnitTypes::Protoss_Robotics_Facility},
+    {"support_bay", UnitTypes::Protoss_Robotics_Support_Bay}, {"observatory", UnitTypes::Protoss_Observatory},
+    {"stargate", UnitTypes::Protoss_Stargate}, {"fleet_beacon", UnitTypes::Protoss_Fleet_Beacon},
+    {"tribunal", UnitTypes::Protoss_Arbiter_Tribunal}};
+const std::vector<Named> kUnits = {
+    {"zealot", UnitTypes::Protoss_Zealot}, {"dragoon", UnitTypes::Protoss_Dragoon}, {"high_templar", UnitTypes::Protoss_High_Templar},
+    {"dark_templar", UnitTypes::Protoss_Dark_Templar}, {"probe", UnitTypes::Protoss_Probe}, {"shuttle", UnitTypes::Protoss_Shuttle},
+    {"reaver", UnitTypes::Protoss_Reaver}, {"observer", UnitTypes::Protoss_Observer}, {"scout", UnitTypes::Protoss_Scout},
+    {"corsair", UnitTypes::Protoss_Corsair}, {"carrier", UnitTypes::Protoss_Carrier}, {"arbiter", UnitTypes::Protoss_Arbiter},
+    {"archon", UnitTypes::Protoss_Archon}, {"dark_archon", UnitTypes::Protoss_Dark_Archon}};
+
+// 템플러 둘이 합쳐서 되는 유닛. 생산 건물도 비용도 새 인구도 없다
+bool isMerge(UnitType t) { return t == UnitTypes::Protoss_Archon || t == UnitTypes::Protoss_Dark_Archon; }
+UnitType partOf(UnitType t) { return t == UnitTypes::Protoss_Archon ? UnitTypes::Protoss_High_Templar : UnitTypes::Protoss_Dark_Templar; }
+
 UpgradeType upgradeOf(int action) {
     switch (action) {
         case 15: return UpgradeTypes::Protoss_Ground_Weapons;
@@ -128,6 +171,12 @@ void BuildExecutor::onStart() {
     endFrame_ = -1;
     zealotsCompleted_ = 0;
     dragoonsCompleted_ = 0;
+    made_.clear();
+    merging_.clear();
+    merges_.clear();
+    summoned_.clear();
+    warpFrom_.clear();
+    goal_.clear();
     cyberCores_ = 0;
     siteBlocked_.clear();
     toGas_.clear();
@@ -156,6 +205,7 @@ void BuildExecutor::onStart() {
     if (sh_.resetPending) {
         target_ = sh_.resetTarget;
         targetDragoons_ = sh_.resetDragoons;
+        goal_ = sh_.resetGoal;
         seed_ = sh_.resetSeed;
         pending_ = Pending();
         pending_.active = true;
@@ -344,6 +394,9 @@ void BuildExecutor::onFrame() {
 
     if (trace_.is_open()) traceFrame();
     checkBuildWatches();
+    checkMerges();
+    for (auto u : Broodwar->self()->getUnits())
+        if (u->getType().isBuilding() && !u->isCompleted() && u->getRemainingBuildTime() == 0) warpFrom_.emplace(u->getID(), Broodwar->getFrameCount());
     autoMine();
     if (live_) {
         if (Broodwar->getFrameCount() % 1200 == 0) badTiles_.clear();  // 거부 자리는 일시적일 수 있다(유닛이 서 있던 경우)
@@ -459,7 +512,7 @@ void BuildExecutor::onFrame() {
             int frame = Broodwar->getFrameCount();
             commandLog_.push_back(pending_.action);
             logObservation(pending_.action, frame);
-            if ((pending_.action == 3 || (pending_.action == 7 && targetDragoons_ > 0)) && goalIssued()) {
+            if ((pending_.action == 3 || (pending_.action == 7 && targetDragoons_ > 0) || goal_.count(pending_.action)) && goalIssued()) {
                 pending_.awaitingEnd = true;  // 종료 프레임은 onUnitComplete가 정한다
                 lastWaitFrame_ = frame;
             } else {
@@ -510,6 +563,11 @@ void BuildExecutor::onUnitCreate(Unit unit) {
 void BuildExecutor::onUnitComplete(Unit unit) {
     if (unit->getPlayer() != Broodwar->self()) return;
     UnitType t = unit->getType();
+    if (isMerge(t)) return;       // 아콘은 합쳐진 순간 이 이벤트가 오지만 소환이 320프레임 더 걸린다. checkMerges() 가 센다
+    ++made_[t.getID()];
+    if (t == UnitTypes::Protoss_Zealot) ++zealotsCompleted_;
+    if (t == UnitTypes::Protoss_Dragoon) ++dragoonsCompleted_;
+    if (!t.isBuilding()) checkGoal();
     if (t == UnitTypes::Protoss_Probe) {
         // 새 일꾼 배정: 2배수 미만 기지(가까운 곳 먼저) → 3배수 미만 → 가장 가까운 기지, 그 기지에서 가장 덜 붐비는 덩이.
         // 사용자 규칙(2026-11-08 밤): 목표는 3배수, 각 기지는 2배수를 남기고 넘는 일꾼은 멀티로.
@@ -530,12 +588,6 @@ void BuildExecutor::onUnitComplete(Unit unit) {
             Unit p = choosePatch(u);
             if (p) { workerPatch_[u->getID()] = p; u->gather(p); }
         }
-    } else if (t == UnitTypes::Protoss_Zealot) {
-        ++zealotsCompleted_;
-        checkGoal();
-    } else if (t == UnitTypes::Protoss_Dragoon) {
-        ++dragoonsCompleted_;
-        checkGoal();
     } else if (t == UnitTypes::Protoss_Cybernetics_Core) {
         ++cyberCores_;
     } else if (t == UnitTypes::Protoss_Nexus && unit != mainNexus_) {
@@ -572,12 +624,14 @@ void BuildExecutor::onUnitComplete(Unit unit) {
 
 bool BuildExecutor::goalIssued() const {
     auto issued = [&](int a) { return static_cast<int>(std::count(commandLog_.begin(), commandLog_.end(), a)); };
+    for (auto& g : goal_) if (issued(g.first) < g.second) return false;
     return issued(3) >= target_ && issued(7) >= targetDragoons_;
 }
 
 void BuildExecutor::checkGoal() {
-    if (target_ + targetDragoons_ <= 0 || endFrame_ >= 0) return;
+    if ((target_ + targetDragoons_ <= 0 && goal_.empty()) || endFrame_ >= 0) return;
     if (zealotsCompleted_ < target_ || dragoonsCompleted_ < targetDragoons_) return;
+    for (auto& g : goal_) if (madeOf(typeOf(g.first)) < g.second) return;
     endFrame_ = Broodwar->getFrameCount();
     logObservation(9, endFrame_);
     if (trace_.is_open()) { traceFrame(); trace_.flush(); }
@@ -648,7 +702,10 @@ void BuildExecutor::handleMessage(const std::string& line) {
         w.key("actions").raw("{\"0\":\"worker\",\"1\":\"pylon\",\"2\":\"gateway\",\"3\":\"zealot\",\"5\":\"assimilator\","
                              "\"6\":\"core\",\"7\":\"dragoon\",\"10\":\"citadel\",\"11\":\"archives\",\"12\":\"high_templar\","
                              "\"13\":\"dark_templar\",\"4\":\"nexus\",\"14\":\"forge\",\"15\":\"up_weapons\","
-                             "\"16\":\"up_armor\",\"17\":\"up_shields\",\"8\":\"wait\"}");
+                             "\"16\":\"up_armor\",\"17\":\"up_shields\",\"8\":\"wait\","
+                             "\"18\":\"robotics\",\"19\":\"support_bay\",\"20\":\"observatory\",\"21\":\"stargate\",\"22\":\"fleet_beacon\","
+                             "\"23\":\"tribunal\",\"24\":\"shuttle\",\"25\":\"reaver\",\"26\":\"observer\",\"27\":\"scout\",\"28\":\"corsair\","
+                             "\"29\":\"carrier\",\"30\":\"arbiter\",\"31\":\"archon\",\"32\":\"dark_archon\"}");
         w.key("latency_frames").value(Broodwar->getLatencyFrames());
         w.key("end_includes_lag").value(false);
         w.key("live_v2").value(true);  // request / observe / cancel 지원
@@ -656,7 +713,15 @@ void BuildExecutor::handleMessage(const std::string& line) {
     } else if (type == "reset") {
         target_ = m["target"].asInt(0);
         targetDragoons_ = m.count("dragoons") ? m["dragoons"].asInt(0) : 0;
-        if (target_ < 0 || targetDragoons_ < 0 || target_ + targetDragoons_ <= 0) { sendError(id, "target 필요", false); return; }
+        // units = "행동:수,행동:수": 질럿과 드라군이 아닌 유닛의 목표
+        goal_.clear();
+        std::istringstream units(m.count("units") ? m["units"].asString() : "");
+        for (std::string part; std::getline(units, part, ',');) {
+            int a = -1, n = 0;
+            if (std::sscanf(part.c_str(), "%d:%d", &a, &n) != 2 || n <= 0 || typeOf(a) == UnitTypes::None || typeOf(a).isBuilding()) { goal_.clear(); sendError(id, "units 는 \"행동:수\" 의 목록이어야 한다", false); return; }
+            goal_[a] = n;
+        }
+        if (target_ < 0 || targetDragoons_ < 0 || (target_ + targetDragoons_ <= 0 && goal_.empty())) { sendError(id, "target 필요", false); return; }
         seed_ = m.count("seed") ? m["seed"].asInt(-1) : -1;
         // 라이브 모드(사람과 함께): 게임을 재시작하지도 멈추지도 않는다. target 은 게임 시작부터 센 절대 질럿 수.
         // 보통 속도·화면 켬. 사람의 채팅은 text 메시지로 전달된다.
@@ -691,6 +756,7 @@ void BuildExecutor::handleMessage(const std::string& line) {
             sh_.resetId = id;
             sh_.resetTarget = target_;
             sh_.resetDragoons = targetDragoons_;
+            sh_.resetGoal = goal_;
             sh_.resetSeed = seed_;
             sh_.startRolls = 0;
             wantRestart_ = true;  // 다음 onStart에서 응답
@@ -778,6 +844,8 @@ void BuildExecutor::handleMessage(const std::string& line) {
             target = attackTarget(&kind);
             for (auto u : myUnits()) {
                 if (!u->isCompleted() || u->getType().isWorker() || u->getType().isBuilding()) continue;
+                // 아콘으로 합치러 가는 템플러는 둔다. 공격 명령을 주면 합치기가 취소된다
+                if (merging_.count(u->getID()) && !isMerge(u->getType())) continue;
                 if (u->canAttackMove()) { u->attack(target); ++sent; }
                 // 하이템플러는 무기가 없어 공격 이동이 안 된다(BWAPI canAttackMove). 같은 곳으로 이동시켜 병력과 같이 간다 (사용자 2026-11-08 밤).
                 // 사이오닉 스톰은 자동으로 쓰지 않는다 (사람이 쓴다)
@@ -1002,19 +1070,14 @@ std::string BuildExecutor::requestsJson() const {
 
 // 건물 상태: {"pylon":{"ready":n,"building":[남은],"pending":[경과]}, ...} — techJson 과 같은 꼴, 전 종류
 std::string BuildExecutor::buildingsJson() const {
-    struct E { const char* key; UnitType t; } list[] = {
-        {"nexus", UnitTypes::Protoss_Nexus}, {"pylon", UnitTypes::Protoss_Pylon}, {"gateway", UnitTypes::Protoss_Gateway},
-        {"assimilator", UnitTypes::Protoss_Assimilator}, {"core", UnitTypes::Protoss_Cybernetics_Core},
-        {"citadel", UnitTypes::Protoss_Citadel_of_Adun}, {"archives", UnitTypes::Protoss_Templar_Archives},
-        {"forge", UnitTypes::Protoss_Forge}};
     int frame = Broodwar->getFrameCount();
     std::string out = "{";
     bool first = true;
-    for (auto& e : list) {
+    for (auto& e : kBuildings) {
         std::vector<int> building, pending;
         int ready = 0;
         for (auto u : myUnits())
-            if (u->getType() == e.t) { if (u->isCompleted()) ++ready; else building.push_back(u->getRemainingBuildTime()); }
+            if (u->getType() == e.t) { if (u->isCompleted()) ++ready; else building.push_back(buildLeft(u)); }
         for (auto& w : watches_) if (w.type == e.t) pending.push_back(frame - w.issuedFrame);
         mj::Writer w;
         w.key("ready").value(ready).key("building").intArray(building).key("pending").intArray(pending);
@@ -1026,6 +1089,79 @@ std::string BuildExecutor::buildingsJson() const {
         }
         out += std::string(first ? "" : ",") + "\"" + e.key + "\":" + w.str();
         first = false;
+    }
+    return out + "}";
+}
+
+// 유닛 수: {"zealot":{"done":완성돼 살아 있는 수,"in_production":만드는 중과 대기,"last":생산 건물에서 그 마지막이 나올 때까지의 프레임,"dead":죽은 수,"merged":아콘으로 합쳐진 수}, ...}
+std::string BuildExecutor::unitsJson() const {
+    Player me = Broodwar->self();
+    std::map<int, int> done, prod, last;
+    for (auto u : myUnits()) {
+        if (isMerge(u->getType())) ++(summoned_.count(u->getID()) ? done : prod)[u->getType().getID()];
+        else if (u->isCompleted()) ++done[u->getType().getID()];
+        if (!u->getType().isBuilding() || u->getTrainingQueue().empty()) continue;
+        int left = u->getRemainingTrainTime();
+        bool running = left > 0 || u->getBuildUnit();       // lineLeft 와 같은 셈
+        for (auto qt : u->getTrainingQueue()) {
+            if (!running) left += qt.buildTime();
+            running = false;
+            ++prod[qt.getID()];
+            last[qt.getID()] = std::max(last[qt.getID()], left);
+        }
+    }
+    std::string out = "{";
+    for (auto& e : kUnits) {
+        const int id = e.t.getID();
+        // 이 템플러로 만든 아콘의 수. 사람이 직접 합친 것도 센다
+        int formed = 0;
+        for (auto t : {UnitTypes::Protoss_Archon, UnitTypes::Protoss_Dark_Archon})
+            if (partOf(t) == e.t) formed = madeOf(t) + prod[t.getID()];
+        // 합쳐진 템플러가 죽은 것으로 세어질 수 있어, 합친 적이 있으면 완성된 수에서 살아 있는 수와 합쳐진 수를 뺀다
+        const int dead = formed ? std::max(0, madeOf(e.t) - done[id] - 2 * formed) : me->deadUnitCount(e.t);
+        // 합치러 가는 둘은 아직 템플러로 보인다. 아콘 쪽에 세고 템플러에서는 뺀다
+        int walking = 0;
+        for (auto u : myUnits()) if (merging_.count(u->getID()) && u->getType() == e.t) ++walking;
+        if (isMerge(e.t)) for (auto u : myUnits()) if (merging_.count(u->getID()) && u->getType() == partOf(e.t)) ++walking;
+        const int merged = 2 * formed + (isMerge(e.t) ? 0 : walking);
+        mj::Writer w;
+        w.key("done").value(done[id] - (isMerge(e.t) ? 0 : walking)).key("in_production").value(prod[id] + (isMerge(e.t) ? walking / 2 : 0));
+        if (last.count(id)) w.key("last").value(last[id]);
+        w.key("dead").value(dead);
+        if (merged) w.key("merged").value(merged);
+        out += std::string(out.size() > 1 ? "," : "") + "\"" + e.key + "\":" + w.str();
+    }
+    return out + "}";
+}
+
+// 전력이 필요한 건물의 크기를 지은 순서대로: B = 4x3칸, S = 3x2칸. 파일런 둘레에 더 들어가는지가 순서에 달려 있다 (rl/formula.py 의 fits)
+std::string BuildExecutor::laidOrder() const {
+    std::vector<std::pair<int, char>> v;
+    auto size = [](UnitType t) { return t.tileWidth() == 4 ? 'B' : 'S'; };
+    for (auto u : myUnits()) if (u->getType().requiresPsi()) v.push_back({u->getID(), size(u->getType())});
+    std::sort(v.begin(), v.end());      // 유닛 번호는 생긴 순서다
+    std::string out;
+    for (auto& x : v) out += x.second;
+    for (auto& w : watches_) if (w.type.requiresPsi()) out += size(w.type);
+    return out;
+}
+
+int BuildExecutor::madeOf(UnitType t) const {
+    auto it = made_.find(t.getID());
+    return it == made_.end() ? 0 : it->second;
+}
+
+// 완성된 생산 건물마다 새 유닛을 시작할 수 있을 때까지의 프레임: {"gateway":[0,310],"robotics":[],"stargate":[]}
+std::string BuildExecutor::linesJson() const {
+    std::string out = "{";
+    for (auto& e : kBuildings) {
+        if (e.t != UnitTypes::Protoss_Gateway && e.t != UnitTypes::Protoss_Robotics_Facility && e.t != UnitTypes::Protoss_Stargate) continue;
+        std::vector<int> left;
+        for (auto u : myUnits()) if (u->getType() == e.t && u->isCompleted() && u->isPowered()) left.push_back(lineLeft(u));
+        mj::Writer w;
+        w.key(e.key).intArray(left);
+        std::string one = w.str();
+        out += std::string(out.size() > 1 ? "," : "") + one.substr(1, one.size() - 2);
     }
     return out + "}";
 }
@@ -1072,7 +1208,7 @@ std::string BuildExecutor::snapshotJson(int id) {
         Unit d = bl.depot;
         int pc = bl.patches, wc = static_cast<int>(bl.workers.size());  // 가스·건설 일꾼과 지난 배정은 세지 않는다
         mj::Writer b;
-        b.key("id").value(d->getID()).key("done").value(d->isCompleted()).key("remaining").value(d->isCompleted() ? 0 : d->getRemainingBuildTime())
+        b.key("id").value(d->getID()).key("done").value(d->isCompleted()).key("remaining").value(buildLeft(d))
          .key("x").value(d->getTilePosition().x).key("y").value(d->getTilePosition().y).key("patches").value(pc).key("workers").value(wc)
          .key("queue").value(static_cast<int>(d->getTrainingQueue().size())).key("queue_remaining").value(d->getTrainingQueue().empty() ? 0 : d->getRemainingTrainTime());
         bases += std::string(firstB ? "" : ",") + b.str();
@@ -1081,26 +1217,13 @@ std::string BuildExecutor::snapshotJson(int id) {
     bases += "]";
     // 게이트 큐, 병력 수(완성 + 생산 중)
     std::vector<int> gateQueue, gateRemaining;
-    std::map<std::string, int> done, prod;
-    const char* names[] = {"zealot", "dragoon", "high_templar", "dark_templar", "probe"};
-    UnitType types[] = {UnitTypes::Protoss_Zealot, UnitTypes::Protoss_Dragoon, UnitTypes::Protoss_High_Templar, UnitTypes::Protoss_Dark_Templar, UnitTypes::Protoss_Probe};
-    for (int k = 0; k < 5; ++k) { done[names[k]] = 0; prod[names[k]] = 0; }
     for (auto u : myUnits()) {
-        for (int k = 0; k < 5; ++k) if (u->getType() == types[k] && u->isCompleted()) ++done[names[k]];
         if (u->getType() == UnitTypes::Protoss_Gateway && u->isCompleted() && u->isPowered()) {
             int q = static_cast<int>(u->getTrainingQueue().size());
             gateQueue.push_back(q);
             gateRemaining.push_back(q > 0 ? u->getRemainingTrainTime() : 0);
         }
-        if (u->getType().isBuilding())
-            for (auto qt : u->getTrainingQueue())
-                for (int k = 0; k < 5; ++k) if (qt == types[k]) ++prod[names[k]];
     }
-    std::string units = "{";
-    for (int k = 0; k < 5; ++k)
-        units += std::string(k ? "," : "") + "\"" + names[k] + "\":{\"done\":" + std::to_string(done[names[k]]) + ",\"in_production\":" + std::to_string(prod[names[k]])
-               + ",\"dead\":" + std::to_string(me->deadUnitCount(types[k])) + "}";
-    units += "}";
     // 위협: 자기 건물 반경 800px 안의 적 유닛(보이는 것)
     int enemiesNear = 0;
     if (Broodwar->enemy()) {
@@ -1124,7 +1247,8 @@ std::string BuildExecutor::snapshotJson(int id) {
      .key("bases").raw(bases)
      .key("buildings").raw(buildingsJson())
      .key("gate_queue").intArray(gateQueue).key("gate_remaining").intArray(gateRemaining)
-     .key("units").raw(units)
+     .key("lines").raw(linesJson()).key("laid").value(laidOrder())
+     .key("units").raw(unitsJson())
      .key("upgrades").raw(upgradesJson())
      .key("requests").raw(requestsJson())
      .key("watches").raw(watchesJson())
@@ -1318,7 +1442,7 @@ std::string BuildExecutor::techJson() const {
         std::vector<int> building, pending;
         int ready = 0;
         for (auto u : myUnits())
-            if (u->getType() == e.t) { if (u->isCompleted()) ++ready; else building.push_back(u->getRemainingBuildTime()); }
+            if (u->getType() == e.t) { if (u->isCompleted()) ++ready; else building.push_back(buildLeft(u)); }
         for (auto& w : watches_) if (w.type == e.t) pending.push_back(frame - w.issuedFrame);
         mj::Writer w;
         w.key("ready").value(ready).key("building").intArray(building).key("pending").intArray(pending);
@@ -1368,9 +1492,9 @@ std::string BuildExecutor::obsJson(int id, bool accepted, bool done, int endFram
     int nexusQueue = 0, nexusRemaining = 0, gas = 0, zealotsQueued = 0;
     for (auto u : myUnits()) {
         UnitType t = u->getType();
-        if (t == UnitTypes::Protoss_Pylon && !u->isCompleted()) pylonsBuilding.push_back(u->getRemainingBuildTime());
+        if (t == UnitTypes::Protoss_Pylon && !u->isCompleted()) pylonsBuilding.push_back(buildLeft(u));
         else if (t == UnitTypes::Protoss_Gateway) {
-            if (!u->isCompleted()) gatesBuilding.push_back(u->getRemainingBuildTime());
+            if (!u->isCompleted()) gatesBuilding.push_back(buildLeft(u));
             else {
                 int q = static_cast<int>(u->getTrainingQueue().size());
                 gateQueue.push_back(q);
@@ -1396,7 +1520,7 @@ std::string BuildExecutor::obsJson(int id, bool accepted, bool done, int endFram
     if (endsOnFailure()) {
         // 지금 고를 수 있는 명령. available: 시키면 실행된다. 짓는 중인 건물도 있는 것으로 보고, 완성과 자원은 기다린다. ready: 바로 실행된다
         std::vector<int> available, ready;
-        for (int a = 0; a <= 17 && !done && !ended_; ++a) {
+        for (int a = 0; a <= kLastAction && !done && !ended_; ++a) {
             if (!knownAction(a)) continue;
             if (impossible(a).empty()) available.push_back(a);
             if (readyNow(a)) ready.push_back(a);
@@ -1423,6 +1547,7 @@ std::string BuildExecutor::obsJson(int id, bool accepted, bool done, int endFram
       .key("watches").raw(watchesJson())
       .key("abandoned").raw(abandonedJson())
       .key("tech").raw(techJson())
+      .key("buildings").raw(buildingsJson()).key("lines").raw(linesJson()).key("laid").value(laidOrder()).key("units").raw(unitsJson())
       .key("pylons_pending_elapsed").intArray(pylonsPending).key("gateways_pending_elapsed").intArray(gatesPending);
     w.key("extra").raw(ex.str());
     return w.str();
@@ -1996,28 +2121,38 @@ bool BuildExecutor::keepsPath(TilePosition t, UnitType type, bool strict) const 
     return true;
 }
 
-// 생산을 가장 먼저 시작할 수 있는 게이트. 짓는 중인 게이트도 후보이고, 그쪽이 더 빠르면 nullptr + waiting=true 로 기다린다
+// 짓는 중인 건물이 완성될 때까지의 프레임. 엔진의 남은 시간은 0 이 된 뒤에 소환 마무리가 71프레임 더 있다(코어: 897 남았다고 하고 970 뒤에 완성).
+// 이것을 빼고 알려 줘서 중간 상태의 계획이 건물마다 3초씩 일찍 완성된다고 봤다 (2026-12-23)
+int BuildExecutor::buildLeft(Unit u) const {
+    if (u->isCompleted()) return 0;
+    const int left = u->getRemainingBuildTime(), now = Broodwar->getFrameCount();
+    if (left > 0) return left + kWarpFrames;
+    auto it = warpFrom_.find(u->getID());
+    return std::max(1, kWarpFrames - (it == warpFrom_.end() ? 0 : now - it->second));
+}
+
+// 완성된 생산 건물이 새 유닛을 시작할 수 있을 때까지의 프레임
+int BuildExecutor::lineLeft(Unit u) const {
+    auto line = u->getTrainingQueue();
+    if (line.empty()) return 0;
+    if (!rules_.gate) return u->getRemainingTrainTime() + (static_cast<int>(line.size()) - 1) * 600;
+    // 앞 유닛이 막 나온 프레임에는 남은 시간이 0 으로 읽힌다. 그때는 줄 첫 유닛의 생산 시간 전체가 남은 것이다
+    int left = u->getRemainingTrainTime();
+    // 단, 첫 프레임에는 막 나온 유닛이 아직 줄에 있다(getBuildUnit). 그것까지 세면 비는 게이트를 두고 다른 줄에 세운다 (2026-12-23)
+    for (size_t i = left > 0 || u->getBuildUnit() ? 1 : 0; i < line.size(); ++i) left += line[i].buildTime();
+    return left;
+}
+
+// 생산을 가장 먼저 시작할 수 있는 생산 건물(maker: 게이트, 로보틱스, 스타게이트). 짓는 중인 게이트도 후보이고, 그쪽이 더 빠르면 nullptr + waiting=true 로 기다린다
 // (2026-11-08: 완성된 첫 게이트 하나에 질럿이 줄 서서 계획기가 게이트를 더 짓는 쪽을 골랐다 — 8게이트 사건)
-Unit BuildExecutor::pickGateway(bool* waiting) const {
+Unit BuildExecutor::pickProducer(UnitType maker, bool* waiting) const {
     Unit best = nullptr;
     int bestStart = 1 << 30;
     bool bestDone = false;
     for (auto u : myUnits()) {
-        if (u->getType() != UnitTypes::Protoss_Gateway) continue;
+        if (u->getType() != maker) continue;
         if (u->isCompleted() && !u->isPowered()) continue;  // 파일런이 부서져 전력이 끊긴 게이트는 생산 불가 (train → Unit_Busy)
-        int start;
-        if (!u->isCompleted()) start = u->getRemainingBuildTime();
-        else {
-            int q = static_cast<int>(u->getTrainingQueue().size());
-            start = q == 0 ? 0 : u->getRemainingTrainTime() + (q - 1) * 600;
-            if (rules_.gate && q > 0) {
-                // 앞 유닛이 막 나온 프레임에는 남은 시간이 0 으로 읽힌다. 그때는 줄 첫 유닛의 생산 시간 전체가 남은 것이다
-                auto line = u->getTrainingQueue();
-                start = u->getRemainingTrainTime();
-                // 단, 첫 프레임에는 막 나온 유닛이 아직 줄에 있다(getBuildUnit). 그것까지 세면 비는 게이트를 두고 다른 줄에 세운다 (2026-12-23)
-                for (size_t i = start > 0 || u->getBuildUnit() ? 1 : 0; i < line.size(); ++i) start += line[i].buildTime();
-            }
-        }
+        int start = u->isCompleted() ? lineLeft(u) : buildLeft(u);
         if (start < bestStart || (start == bestStart && (u->isCompleted() != bestDone ? u->isCompleted() : unitBefore(u, best)))) { bestStart = start; best = u; bestDone = u->isCompleted(); }
     }
     if (best && !bestDone) { if (waiting) *waiting = true; return nullptr; }
@@ -2114,6 +2249,7 @@ std::string BuildExecutor::impossible(int action) const {
         return "";
     }
     UnitType type = typeOf(action);
+    if (isMerge(type)) return partsLeft(type, false) >= 2 ? "" : std::string("requires 2 ") + partOf(type).c_str();
     if (type.supplyRequired() > 0) {
         // 오고 있는 파일런과 넥서스가 줄 인구까지 센다 (BW 2배 단위, 최대 200). 넥서스를 빼먹으면 넥서스를 짓는 동안의 일꾼을 잘못 막는다
         int nexuses = countAll(UnitTypes::Protoss_Nexus) - countCompleted(UnitTypes::Protoss_Nexus);
@@ -2167,6 +2303,7 @@ bool BuildExecutor::conditionsMet(int action) const {
         return false;
     }
     UnitType type = typeOf(action);
+    if (isMerge(type)) return partsLeft(type, true) >= 2;
     if (type.supplyRequired() > 0 && !canAffordSupply(type)) return false;
     for (auto& kv : type.requiredUnits()) {
         UnitType req = kv.first;
@@ -2176,7 +2313,7 @@ bool BuildExecutor::conditionsMet(int action) const {
     if (type.requiresPsi() && countCompleted(UnitTypes::Protoss_Pylon) == 0) return false;
     if (!gasFlows(type.gasPrice())) return false;
     if (type.isBuilding()) return true;
-    UnitType maker = type == UnitTypes::Protoss_Probe ? UnitTypes::Protoss_Nexus : UnitTypes::Protoss_Gateway;
+    UnitType maker = type.whatBuilds().first;
     for (auto u : myUnits()) if (u->getType() == maker && u->isCompleted() && u->isPowered() && u->getTrainingQueue().size() < 5) return true;
     return false;
 }
@@ -2193,10 +2330,11 @@ bool BuildExecutor::readyNow(int action) const {
         return minerals >= up.mineralPrice(next) && gas >= up.gasPrice(next);
     }
     UnitType type = typeOf(action);
+    if (isMerge(type)) return true;
     if (minerals < type.mineralPrice() || gas < type.gasPrice()) return false;
     if (type == UnitTypes::Protoss_Probe) return true;
     if (!type.isBuilding()) {
-        Unit gate = pickGateway();  // 곧 완성될 게이트가 더 빠르면 그것을 기다린다
+        Unit gate = pickProducer(type.whatBuilds().first);  // 곧 완성될 건물이 더 빠르면 그것을 기다린다
         return gate && gate->getTrainingQueue().size() < 5;
     }
     if (type.requiresPsi() && !hasRoom(type)) return false;
@@ -2220,6 +2358,102 @@ Unit BuildExecutor::freeGeyser() const {
     return nullptr;
 }
 
+// at 에서 가까운 빈 자리 가운데 skip 번째. 둘레 48픽셀에 다른 유닛과 건물이 없고 땅으로 갈 수 있다
+Position BuildExecutor::openSpot(Unit a, Unit b, Position at, int skip) const {
+    for (int r = 0; r <= 320; r += 64)
+        for (int k = 0; k < (r ? 8 : 1); ++k) {
+            const int dx[8] = {1, 0, -1, 0, 1, -1, -1, 1}, dy[8] = {0, 1, 0, -1, 1, 1, -1, -1};
+            Position p(at.x + r * dx[k], at.y + r * dy[k]);
+            if (!p.isValid() || !a->hasPath(p)) continue;
+            bool ok = true;
+            for (int x = -40; x <= 40 && ok; x += 8) for (int y = -40; y <= 40 && ok; y += 8) ok = Position(p.x + x, p.y + y).isValid() && Broodwar->isWalkable((p.x + x) / 8, (p.y + y) / 8);
+            for (auto u : Broodwar->getUnitsInRectangle(p.x - 48, p.y - 48, p.x + 48, p.y + 48)) if (u != a && u != b && !u->isFlying()) ok = false;
+            if (ok && skip-- <= 0) return p;
+        }
+    return at;
+}
+
+// 합치러 가던 템플러 둘이 건물이나 먼저 나온 아콘을 사이에 두고 멈추는 일이 있다. 서로를 목표로 걸어 돌아가는 길을 찾지 못한다
+// (2026-12-23: 다크 템플러 4기를 연달아 합치면 둘째 쌍이 멈춰 있었다).
+// 멈추지 않고 제자리에서 흔들리기도 한다(P2 에서 아콘 하나가 영영 안 나옴). 그래서 가까워지고 있는지도 본다.
+// 둘 다 24프레임 동안 움직이지 않거나 96프레임 동안 가까워지지 않으면 가까운 빈 자리로 둘 다 보내고, 만나면 다시 합치게 한다
+void BuildExecutor::checkMerges() {
+    const int now = Broodwar->getFrameCount();
+    // 소환이 끝난 아콘을 센다. isCompleted() 는 합쳐진 순간부터 참이라 명령(order)으로 본다. 합쳐진 직후 한 프레임은 ResetCollision 이다
+    for (auto u : myUnits()) {
+        const Order o = u->getOrder();
+        if (!isMerge(u->getType()) || o == Orders::CompletingArchonSummon || o == Orders::ResetCollision || o == Orders::ArchonWarp || o == Orders::DarkArchonMeld) continue;
+        if (!summoned_.insert(u->getID()).second) continue;
+        ++made_[u->getType().getID()];
+        checkGoal();
+    }
+    for (size_t i = 0; i < merges_.size();) {
+        Merge& m = merges_[i];
+        const UnitType part = partOf(m.whole);
+        const bool gone = !m.a->exists() || !m.b->exists() || m.a->getType() != part || m.b->getType() != part;
+        if (gone) { merges_.erase(merges_.begin() + static_cast<long>(i)); continue; }
+        if (m.a->getPosition() != m.pa || m.b->getPosition() != m.pb) { m.pa = m.a->getPosition(); m.pb = m.b->getPosition(); m.frame = now; }
+        const int apart = m.walking ? std::max(m.a->getDistance(m.spot), m.b->getDistance(m.spot)) : m.a->getDistance(m.b);
+        if (apart < m.nearest - 4) { m.nearest = apart; m.nearFrame = now; }
+        // 가까워진 것만 보고 합치면 좁은 길 안에서 또 멈춘다. 둘 다 그 자리에 온 뒤에 합친다
+        if (m.walking && m.a->getDistance(m.spot) < 48 && m.b->getDistance(m.spot) < 48) {
+            m.a->useTech(m.whole == UnitTypes::Protoss_Archon ? TechTypes::Archon_Warp : TechTypes::Dark_Archon_Meld, m.b);
+            m.walking = false;
+            m.frame = m.nearFrame = now;
+            m.nearest = 1 << 30;
+        } else if (now - m.frame >= 24 || now - m.nearFrame >= 96) {
+            m.spot = openSpot(m.a, m.b, m.a->getPosition(), m.tries++);      // 또 막히면 다음에는 다른 자리로
+            // 겹쳐 서 있는 아콘은 비키게 한다. 소환이 끝나야 움직일 수 있다
+            for (auto u : myUnits())
+                if (isMerge(u->getType()) && summoned_.count(u->getID()) && std::min(u->getDistance(m.a), u->getDistance(m.b)) < 48) u->move(openSpot(u, u, u->getPosition(), 4 + m.tries));
+            m.a->move(m.spot);
+            m.b->move(m.spot);
+            m.walking = true;
+            m.frame = m.nearFrame = now;
+            m.nearest = 1 << 30;
+        }
+        ++i;
+    }
+}
+
+// 합칠 수 있는 템플러의 수. now=false 면 만드는 중인 것까지
+int BuildExecutor::partsLeft(UnitType whole, bool now) const {
+    const UnitType part = partOf(whole);
+    int n = 0;
+    for (auto u : myUnits()) {
+        if (u->getType() == part && u->isCompleted() && !merging_.count(u->getID())) ++n;
+        if (!now && u->getType().isBuilding()) for (auto q : u->getTrainingQueue()) n += q == part;
+    }
+    return n;
+}
+
+// 템플러 둘을 합친다. 가장 가까운 한 쌍을 고른다
+bool BuildExecutor::tryMerge(UnitType whole, std::string& why) {
+    if (partsLeft(whole, true) < 2) {
+        const UnitType part = partOf(whole);
+        bool coming = partsLeft(whole, false) >= 2;
+        for (auto& r : requests_) if (r.state == "queued" && typeOf(r.action) == part) coming = true;
+        why = coming ? std::string(part.c_str()) + " not complete" : std::string("fatal:requires 2 ") + part.c_str();
+        return false;
+    }
+    std::vector<Unit> free;
+    for (auto u : myUnits()) if (u->getType() == partOf(whole) && u->isCompleted() && !merging_.count(u->getID())) free.push_back(u);
+    Unit a = nullptr, b = nullptr;
+    int best = 1 << 30;
+    for (size_t i = 0; i < free.size(); ++i)
+        for (size_t j = i + 1; j < free.size(); ++j)
+            if (free[i]->getDistance(free[j]) < best) { best = free[i]->getDistance(free[j]); a = free[i]; b = free[j]; }
+    if (!a->useTech(whole == UnitTypes::Protoss_Archon ? TechTypes::Archon_Warp : TechTypes::Dark_Archon_Meld, b)) {
+        why = "merge refused: " + std::string(Broodwar->getLastError().c_str());
+        ++pending_.retries;
+        return false;
+    }
+    merging_.insert(a->getID());
+    merging_.insert(b->getID());
+    merges_.push_back({a, b, whole, Broodwar->getFrameCount(), a->getPosition(), b->getPosition(), a->getPosition(), 0, false, 1 << 30, Broodwar->getFrameCount()});
+    return true;
+}
+
 bool BuildExecutor::tryExecute(int action, std::string& why) {
     Player me = Broodwar->self();
     const bool probe = probing();
@@ -2233,6 +2467,7 @@ bool BuildExecutor::tryExecute(int action, std::string& why) {
     if (type == UnitTypes::None) { why = "fatal:unknown action"; return false; }
 
     if (pending_.retries > kMaxBuildRetries && !probe) { why = "fatal:command refused repeatedly (last: " + lastWhy_ + ")"; return false; }
+    if (isMerge(type)) return tryMerge(type, why);
 
     // 스타1은 건물 비용을 명령 때가 아니라 일꾼이 도착해 놓을 때 뺀다. 아직 놓이지 않은 건설 명령의 비용(미네랄·가스)을 예약해
     // 두지 않으면 같은 돈으로 두 번 명령하게 된다 (2026-11-08 실게임: 게이트 2개 명령에 1개만 지어짐).
@@ -2296,19 +2531,21 @@ bool BuildExecutor::tryExecute(int action, std::string& why) {
             if (producer->getTrainingQueue().size() >= 5) { why = "nexus queue full"; return false; }
         } else {
             bool waitGate = false;
-            producer = pickGateway(&waitGate);
+            const UnitType maker = type.whatBuilds().first;
+            const std::string name = maker == UnitTypes::Protoss_Gateway ? "gateway" : maker.c_str();
+            producer = pickProducer(maker, &waitGate);
             if (!producer) {
                 bool unpowered = false;
-                for (auto u : myUnits()) if (u->getType() == UnitTypes::Protoss_Gateway && u->isCompleted() && !u->isPowered()) unpowered = true;
+                for (auto u : myUnits()) if (u->getType() == maker && u->isCompleted() && !u->isPowered()) unpowered = true;
                 int pylonsComing = countAll(UnitTypes::Protoss_Pylon) - countCompleted(UnitTypes::Protoss_Pylon);
                 for (auto& w : watches_) if (w.type == UnitTypes::Protoss_Pylon) ++pylonsComing;
-                if (!waitGate && unpowered && pylonsComing == 0) { why = "fatal:gateway unpowered (need pylon)"; return false; }
-                why = (waitGate || countAll(UnitTypes::Protoss_Gateway)) ? "gateway not complete" : "fatal:no gateway";
+                if (!waitGate && unpowered && pylonsComing == 0) { why = "fatal:" + name + " unpowered (need pylon)"; return false; }
+                why = (waitGate || countAll(maker)) ? name + " not complete" : "fatal:no " + name;
                 return false;
             }
             // 큐(5칸)가 차 있으면 기다린다. OpenBW 의 train() 은 찬 큐에도 true 를 돌려주고 게임이 명령을 버려,
             // 질럿 하나가 사라지고 에피소드가 끝나지 않았다 (2026-12-22)
-            if (producer->getTrainingQueue().size() >= 5) { why = "gateway queue full"; return false; }
+            if (producer->getTrainingQueue().size() >= 5) { why = name + " queue full"; return false; }
         }
         if (!producer->train(type)) { why = "train refused: " + std::string(Broodwar->getLastError().c_str()); ++pending_.retries; return false; }
         issuedSupply_ += type.supplyRequired();
@@ -2364,8 +2601,8 @@ bool BuildExecutor::tryExecute(int action, std::string& why) {
     w.tile = tile;
     w.issuedFrame = Broodwar->getFrameCount();
     w.expectedCount = before;
-    w.from = builder->getPosition();
-    w.movedFrame = w.issuedFrame;
+    w.from = w.area = builder->getPosition();
+    w.movedFrame = w.areaFrame = w.issuedFrame;
     watches_.push_back(w);
     return true;
 }
@@ -2488,8 +2725,9 @@ void BuildExecutor::checkBuildWatches() {
         bool stuck = !w.builder || !w.builder->exists() || (w.builder->isIdle() && now - w.issuedFrame > Broodwar->getLatencyFrames() + 8);
         // 덩이 사이의 틈에서 캐던 일꾼은 건설 명령을 받고도 빠져나오지 못할 때가 있다. 예전엔 600프레임을 그냥 보냈다 (2026-12-23)
         if (w.builder && w.builder->getPosition().getDistance(w.from) > 4) { w.from = w.builder->getPosition(); w.movedFrame = now; }
-        bool jammed = w.builder && now - w.movedFrame >= kJammedFrames
-                      && w.tile.isValid() && w.builder->getDistance(Position(w.tile)) > 96;
+        if (w.builder && w.builder->getPosition().getDistance(w.area) > kPacingRange) { w.area = w.builder->getPosition(); w.areaFrame = now; }
+        const int far = w.builder && w.tile.isValid() ? w.builder->getDistance(Position(w.tile)) : 0;
+        bool jammed = (now - w.movedFrame >= kJammedFrames && far > 96) || (now - w.areaFrame >= kPacingFrames && far > 48);
         int confirm = w.type.isResourceDepot() ? kBuildConfirmFrames * 3 : kBuildConfirmFrames;
         if ((stuck || jammed || now - w.issuedFrame > confirm) && now - w.issuedFrame >= kReissueInterval) {
             if (++w.retries > kMaxBuildRetries) {
@@ -2517,8 +2755,8 @@ void BuildExecutor::checkBuildWatches() {
                 w.builder = b;
                 w.tile = tile;
                 w.issuedFrame = now;
-                w.from = b->getPosition();
-                w.movedFrame = now;
+                w.from = w.area = b->getPosition();
+                w.movedFrame = w.areaFrame = now;
             }
             else {
                 // 실패해도 다음 시도는 kReissueInterval 뒤 (예전엔 매 프레임 다시 시도해 200프레임 만에 '201회'로 포기했다, 2026-11-08 밤)

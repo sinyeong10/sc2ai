@@ -65,6 +65,166 @@
    "time": 900,
    "supply_required": 0.0,
    "supply_provided": 0.0
+  },
+  "corsair": {
+   "id": 60,
+   "minerals": 150,
+   "gas": 100,
+   "time": 600,
+   "supply_required": 2.0,
+   "supply_provided": 0.0
+  },
+  "dark_templar": {
+   "id": 61,
+   "minerals": 125,
+   "gas": 100,
+   "time": 750,
+   "supply_required": 2.0,
+   "supply_provided": 0.0
+  },
+  "dark_archon": {
+   "id": 63,
+   "minerals": 0,
+   "gas": 0,
+   "time": 300,
+   "supply_required": 4.0,
+   "supply_provided": 0.0
+  },
+  "high_templar": {
+   "id": 67,
+   "minerals": 50,
+   "gas": 150,
+   "time": 750,
+   "supply_required": 2.0,
+   "supply_provided": 0.0
+  },
+  "archon": {
+   "id": 68,
+   "minerals": 0,
+   "gas": 0,
+   "time": 300,
+   "supply_required": 4.0,
+   "supply_provided": 0.0
+  },
+  "shuttle": {
+   "id": 69,
+   "minerals": 200,
+   "gas": 0,
+   "time": 900,
+   "supply_required": 2.0,
+   "supply_provided": 0.0
+  },
+  "scout": {
+   "id": 70,
+   "minerals": 275,
+   "gas": 125,
+   "time": 1200,
+   "supply_required": 3.0,
+   "supply_provided": 0.0
+  },
+  "arbiter": {
+   "id": 71,
+   "minerals": 100,
+   "gas": 350,
+   "time": 2400,
+   "supply_required": 4.0,
+   "supply_provided": 0.0
+  },
+  "carrier": {
+   "id": 72,
+   "minerals": 350,
+   "gas": 250,
+   "time": 2100,
+   "supply_required": 6.0,
+   "supply_provided": 0.0
+  },
+  "reaver": {
+   "id": 83,
+   "minerals": 200,
+   "gas": 100,
+   "time": 1050,
+   "supply_required": 4.0,
+   "supply_provided": 0.0
+  },
+  "observer": {
+   "id": 84,
+   "minerals": 25,
+   "gas": 75,
+   "time": 600,
+   "supply_required": 1.0,
+   "supply_provided": 0.0
+  },
+  "robotics": {
+   "id": 155,
+   "minerals": 200,
+   "gas": 200,
+   "time": 1200,
+   "supply_required": 0.0,
+   "supply_provided": 0.0
+  },
+  "observatory": {
+   "id": 159,
+   "minerals": 50,
+   "gas": 100,
+   "time": 450,
+   "supply_required": 0.0,
+   "supply_provided": 0.0
+  },
+  "citadel": {
+   "id": 163,
+   "minerals": 150,
+   "gas": 100,
+   "time": 900,
+   "supply_required": 0.0,
+   "supply_provided": 0.0
+  },
+  "archives": {
+   "id": 165,
+   "minerals": 150,
+   "gas": 200,
+   "time": 900,
+   "supply_required": 0.0,
+   "supply_provided": 0.0
+  },
+  "forge": {
+   "id": 166,
+   "minerals": 150,
+   "gas": 0,
+   "time": 600,
+   "supply_required": 0.0,
+   "supply_provided": 0.0
+  },
+  "stargate": {
+   "id": 167,
+   "minerals": 150,
+   "gas": 150,
+   "time": 1050,
+   "supply_required": 0.0,
+   "supply_provided": 0.0
+  },
+  "fleet_beacon": {
+   "id": 169,
+   "minerals": 300,
+   "gas": 200,
+   "time": 900,
+   "supply_required": 0.0,
+   "supply_provided": 0.0
+  },
+  "tribunal": {
+   "id": 170,
+   "minerals": 200,
+   "gas": 150,
+   "time": 900,
+   "supply_required": 0.0,
+   "supply_provided": 0.0
+  },
+  "support_bay": {
+   "id": 171,
+   "minerals": 150,
+   "gas": 100,
+   "time": 450,
+   "supply_required": 0.0,
+   "supply_provided": 0.0
   }
  }
 }
