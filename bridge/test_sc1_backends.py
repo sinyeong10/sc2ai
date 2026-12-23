@@ -161,6 +161,39 @@ def test_openbw_repeat():
     check("바꾼 시드도 되풀이하면 같음", all(run[0] == run[1] for run in runs[8:]))
 
 
+def test_openbw_ports():
+    """한꺼번에 띄운 게임은 서로 다른 포트를 연다. 예전엔 미리 고른 빈 포트가 겹칠 수 있었다."""
+    with ThreadPoolExecutor(8) as ex:
+        envs = list(ex.map(lambda _: make_env("sc1-openbw"), range(8)))
+    try:
+        ports = {e.port for e in envs}
+        check("동시에 띄운 게임 8개의 포트가 모두 다름", len(ports) == 8, sorted(ports))
+    finally:
+        for e in envs:
+            e.close()
+
+
+def test_openbw_stuck_builder():
+    """덩이 사이의 틈에서 캐던 일꾼은 건설 명령을 받으면 빠져나오지 못할 때가 있다. 600프레임을 기다리지 않고 다른 일꾼을 보내야 한다."""
+    with make_env("sc1-openbw") as env:
+        env.reset(5, seed=1)
+        for a in (0, 0, 0, 1, 0, 0, 2, 3, 1, 2, 2):      # 마지막 게이트의 일꾼이 (139, 2612) 에 갇힌다
+            o = env.step(a)
+        asked = o.frame
+        o = env.step(8, frames=200)
+        t = o.extra
+        check("갇힌 건설 일꾼을 바꿔 200프레임 안에 놓음", not t["gateways_pending_elapsed"] and len(t["gateways_building"]) == 2, (asked, t["gateways_building"], t["gateways_pending_elapsed"]))
+        o = env.step(8, frames=700)
+        t = o.extra
+        check("갇혔던 일꾼이 뒤늦게 하나 더 짓지 않음", t["gateways_ready"] + len(t["gateways_building"]) == 3, (t["gateways_ready"], t["gateways_building"]))
+        # 고치기 전의 완성 시각: 5630, 5600, 8934
+        for why, seq, limit in (("가다가 갇힌 건설 일꾼도 바꿈", "0100002202506777", 5610), ("가스 일꾼 3기가 모두 감", "001000202256777", 5450),
+                                ("막 비는 게이트를 두고 다른 줄에 세우지 않음", "005012637021007777", 8700)):
+            seq = list(map(int, seq))
+            end, _ = run_sequence(env, seq.count(3), seq, dragoons=seq.count(7), seed=1)
+            check(why, end is not None and end < limit, end)
+
+
 def test_openbw():
     a, b = make_env("sc1-openbw"), make_env("sc1-openbw")
     try:
@@ -199,5 +232,7 @@ if __name__ == "__main__":
         test_available("sc1-openbw")
         test_openbw_logic()
         test_openbw_repeat()
+        test_openbw_ports()
+        test_openbw_stuck_builder()
     print("실패", fails)
     sys.exit(1 if fails else 0)

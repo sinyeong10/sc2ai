@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import ctypes
 import os
-import socket
 import subprocess
 import tempfile
 import time
@@ -34,12 +33,6 @@ def check_ready(module="BuildExecutor", bin_dir=BIN):
         raise OpenBWNotReady("sc1-openbw 를 실행할 수 없다. 없는 파일:\n  " + "\n  ".join(missing))
 
 
-def _free_port():
-    with socket.socket() as s:
-        s.bind((HOST, 0))
-        return s.getsockname()[1]
-
-
 def _kill_with_parent(proc):
     """파이썬이 강제 종료돼도 게임이 남지 않게 Windows Job Object 에 넣는다. 돌려준 핸들이 닫히면 게임도 끝난다."""
     if os.name != "nt":
@@ -64,7 +57,7 @@ class OpenBWBackend(RemoteBackend):
 
     def __init__(self, map=None, seed=None, start_player=None, timeout=60.0, module="BuildExecutor", trace=None,
                  no_change_frames=None, logic=True, rules="all", site_bias=None):
-        self.proc = self._close_job = self._log = None
+        self.proc = self._close_job = self._log = self._port_file = None
         check_ready(module)
         self.map_path = cfg.resolve_map(map)
         self.seed = cfg.DEFAULT_SEED if seed is None else int(seed)
@@ -74,7 +67,10 @@ class OpenBWBackend(RemoteBackend):
             rel = self.map_path.relative_to(base).as_posix()
         except ValueError:
             raise OpenBWNotReady(f"맵은 {base} 안에 있어야 한다: {self.map_path}") from None
-        port = _free_port()
+        # 포트는 실행기가 직접 골라 이 파일에 적는다. 여기서 미리 고르면 동시에 띄운 두 게임이 같은 포트를 열 수 있다
+        fd, name = tempfile.mkstemp(prefix="build-exec-port-")
+        os.close(fd)
+        self._port_file = Path(name)
         env = dict(os.environ)
         env.update({
             "BWAPI_CONFIG_AI__AI": str(BIN / f"{module}.dll"),
@@ -82,7 +78,7 @@ class OpenBWBackend(RemoteBackend):
             "BWAPI_CONFIG_AUTO_MENU__MAP": rel, "BWAPI_CONFIG_AUTO_MENU__RACE": "Protoss",
             "BWAPI_CONFIG_AUTO_MENU__ENEMY_COUNT": "1", "BWAPI_CONFIG_AUTO_MENU__ENEMY_RACE": "Terran",
             "BWAPI_CONFIG_AUTO_MENU__GAME_TYPE": "USE_MAP_SETTINGS" if "UMS" in self.map_path.stem.split() else "MELEE",
-            "OPENBW_ENABLE_UI": "0", "BUILD_EXEC_HOST": HOST, "BUILD_EXEC_PORT": str(port), "BUILD_EXEC_LOG": os.devnull,
+            "OPENBW_ENABLE_UI": "0", "BUILD_EXEC_HOST": HOST, "BUILD_EXEC_PORT_FILE": name, "BUILD_EXEC_LOG": os.devnull,
             "OPENBW_GAME_SEED": str(self.seed),  # reset 마다 실행기가 다시 정한다. 이건 첫 게임용
             "BUILD_EXEC_START_PLAYER": str(self.start_player), "BUILD_EXEC_TRACE": str(trace or ""),
             "BUILD_EXEC_NO_CHANGE_FRAMES": str(-1 if no_change_frames is None else int(no_change_frames)),
@@ -95,7 +91,7 @@ class OpenBWBackend(RemoteBackend):
                                          stdout=self._log, stderr=subprocess.STDOUT,
                                          creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
             self._close_job = _kill_with_parent(self.proc)
-            self.host, self.port, self.timeout = HOST, port, timeout
+            self.host, self.port, self.timeout = HOST, None, timeout
             self.connect_timeout, self.on_wait = 2.0, (lambda m: None)
             self.next_id, self.inbox, self.sock = 0, [], None
             self._reconnect(time.time() + timeout)
@@ -118,6 +114,11 @@ class OpenBWBackend(RemoteBackend):
             try:
                 if self.sock:
                     self.sock.close()
+                if self.port is None:
+                    text = self._port_file.read_text()
+                    if not text.endswith("\n"):
+                        raise OSError("아직 포트를 열지 않았다")
+                    self.port = int(text)
                 self._connect()
                 return
             except OSError as e:
@@ -136,6 +137,8 @@ class OpenBWBackend(RemoteBackend):
     def close(self):
         if getattr(self, "sock", None):
             super().close()
+        if self._port_file:
+            self._port_file.unlink(missing_ok=True)
         if self.proc and self.proc.poll() is None:
             self.proc.kill()
             self.proc.wait(10)

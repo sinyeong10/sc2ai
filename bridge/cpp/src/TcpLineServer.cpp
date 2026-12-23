@@ -53,6 +53,11 @@ bool TcpLineServer::start(const std::string& host, int port) {
 #endif
     if (bind(s, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) != 0) { error_ = "bind() failed"; closeSock(s); return false; }
     if (listen(s, 1) != 0) { error_ = "listen() failed"; closeSock(s); return false; }
+    if (port == 0) {
+        socklen_t len = sizeof(addr);
+        if (getsockname(s, reinterpret_cast<sockaddr*>(&addr), &len) != 0) { error_ = "getsockname() failed"; closeSock(s); return false; }
+        port_ = ntohs(addr.sin_port);
+    }
     listenSock_ = static_cast<long long>(s);
     running_ = true;
     acceptThread_ = std::thread(&TcpLineServer::acceptLoop, this);

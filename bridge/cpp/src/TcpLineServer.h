@@ -17,7 +17,9 @@ public:
     TcpLineServer& operator=(const TcpLineServer&) = delete;
 
     // host: "0.0.0.0" 등. 실패하면 false, lastError()에 이유.
+    // port 0 이면 운영체제가 빈 포트를 고른다. 고른 번호는 port()
     bool start(const std::string& host, int port);
+    int port() const { return port_; }
     void stop();
 
     // 게임 스레드용

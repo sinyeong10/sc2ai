@@ -17,6 +17,8 @@ const int kDefaultPort = 15800;
 const int kMaxBuildRetries = 200;      // 건설 재발행 상한 (24프레임 간격 → 약 80초 분량). 실행 보장: 프로브·자리를 바꿔 가며 끝까지
 const int kBuildConfirmFrames = 600;   // 건설 명령 뒤 건물이 생기지 않으면 다시 내리는 한계
 const int kMaxStartRolls = 64;         // 원하는 시작 자리를 찾아 다시 시작하는 상한 (2인 맵이면 평균 2번)
+const int kJammedFrames = 60;          // 건설 일꾼이 이만큼 제자리면 갇힌 것. 정상이면 늦어도 47프레임 안에 움직인다 (OpenBW 562건 실측, 2026-12-23)
+const int kGasConfirmFrames = 8;       // 가스로 가라는 명령이 먹었는지 이만큼 뒤에 확인한다. 무시되는 때가 있다
 const int kReissueInterval = 24;       // 재발행 최소 간격(프레임). 매 프레임 재발행하면 프로브를 순식간에 다 써 버린다
 
 const char* kActionNames[] = {"worker", "pylon", "gateway", "zealot"};
@@ -129,6 +131,7 @@ void BuildExecutor::onStart() {
     cyberCores_ = 0;
     siteBlocked_.clear();
     toGas_.clear();
+    gasSent_.clear();
     setupRules();
     commandLog_.clear();
     workerPatch_.clear();
@@ -184,8 +187,13 @@ void BuildExecutor::onStart() {
     if (!serverStarted_) {
         std::string host = envOr("BUILD_EXEC_HOST", "0.0.0.0");
         int port = std::atoi(envOr("BUILD_EXEC_PORT", "15800").c_str());
-        if (port <= 0) port = kDefaultPort;
+        // 여러 게임을 한꺼번에 띄울 때: 빈 포트를 직접 열고 그 번호를 파일에 적는다. 부르는 쪽이 미리 고르면 두 게임이 같은 포트를
+        // 열 수 있다. Windows 의 SO_REUSEADDR 은 그것을 막지 않아, 남의 게임에 붙어 엉뚱한 응답을 받았다 (2026-12-23)
+        const std::string portFile = envOr("BUILD_EXEC_PORT_FILE", "");
+        if (!portFile.empty()) port = 0;
+        else if (port <= 0) port = kDefaultPort;
         serverStarted_ = server_.start(host, port);
+        if (serverStarted_ && !portFile.empty()) std::ofstream(portFile) << server_.port() << '\n';
         Broodwar->printf("BuildExecutor: %s %s:%d", serverStarted_ ? "listening" : server_.lastError().c_str(), host.c_str(), port);
     }
 
@@ -1103,7 +1111,7 @@ std::string BuildExecutor::snapshotJson(int id) {
         }
     }
     mj::Writer w;
-    w.key("type").value("snapshot").key("id").value(id).key("frame").value(frame).key("live").value(live_).key("game_id").value(gameId_)
+    w.key("type").value("snapshot").key("id").value(id).key("frame").value(frame).key("live").value(live_).key("game_id").value(gameId_).key("map").value(Broodwar->mapFileName())
      .key("rally").raw(std::string("{\"mode\":\"") + (rallyMode_ == 0 ? "auto" : rallyMode_ == 1 ? "manual" : "off") + "\",\"x\":"
                        + std::to_string(rallyNow_.isValid() ? rallyNow_.x : -1) + ",\"y\":" + std::to_string(rallyNow_.isValid() ? rallyNow_.y : -1) + "}")
      .key("state").intArray(stateVector())
@@ -1459,16 +1467,21 @@ void BuildExecutor::autoMine() {
     for (auto u : myUnits()) {
         if (!u->getType().isWorker() || !u->isCompleted()) continue;
         if (isBuilder(u)) continue;  // 건설 가는 일꾼은 건드리지 않는다
-        if (u->isGatheringGas() || u->isCarryingGas()) { workerPatch_.erase(u->getID()); continue; }  // 가스 일꾼: 미네랄 배정을 지운다
-        // 실제로 캐러 가는 덩이로 배정을 맞춘다 (사람이 옮긴 일꾼, 덩이 바꾸기도 따라간다)
-        Unit ot = u->getOrderTarget();
         if (rules_.gas && toGas_.count(u->getID())) {
             Unit a = toGas_[u->getID()];
+            int now = Broodwar->getFrameCount(), &sent = gasSent_[u->getID()];
+            if (!a || !a->exists()) { toGas_.erase(u->getID()); gasSent_.erase(u->getID()); continue; }  // 가스 건물이 부서졌다
             workerPatch_.erase(u->getID());
-            if (!u->isCarryingMinerals()) { u->gather(a); toGas_.erase(u->getID()); }
+            if (sent && now - sent < kGasConfirmFrames) continue;
+            // 명령이 무시되는 때가 있다. 정말 가스로 가는 것을 보고 나서 놓아준다. 예전엔 한 번 보내고 끝내 2기로 캐는 판이 있었다 (2026-12-23)
+            if (sent && (u->isGatheringGas() || u->isCarryingGas())) { toGas_.erase(u->getID()); gasSent_.erase(u->getID()); }
+            else if (!u->isCarryingMinerals()) { u->gather(a); sent = now; }
             else if (u->getOrder() != Orders::ReturnMinerals) u->returnCargo();
             continue;
         }
+        if (u->isGatheringGas() || u->isCarryingGas()) { workerPatch_.erase(u->getID()); continue; }  // 가스 일꾼: 미네랄 배정을 지운다
+        // 실제로 캐러 가는 덩이로 배정을 맞춘다 (사람이 옮긴 일꾼, 덩이 바꾸기도 따라간다)
+        Unit ot = u->getOrderTarget();
         auto own = workerPatch_.find(u->getID());
         if (rules_.lock && own != workerPatch_.end() && own->second && own->second->exists() && own->second->getResources() > 0) {
             // 도착한 덩이가 차 있으면 엔진이 옆 덩이로 보낸다. 배정된 덩이로 되돌린다
@@ -2001,7 +2014,8 @@ Unit BuildExecutor::pickGateway(bool* waiting) const {
                 // 앞 유닛이 막 나온 프레임에는 남은 시간이 0 으로 읽힌다. 그때는 줄 첫 유닛의 생산 시간 전체가 남은 것이다
                 auto line = u->getTrainingQueue();
                 start = u->getRemainingTrainTime();
-                for (size_t i = start > 0 ? 1 : 0; i < line.size(); ++i) start += line[i].buildTime();
+                // 단, 첫 프레임에는 막 나온 유닛이 아직 줄에 있다(getBuildUnit). 그것까지 세면 비는 게이트를 두고 다른 줄에 세운다 (2026-12-23)
+                for (size_t i = start > 0 || u->getBuildUnit() ? 1 : 0; i < line.size(); ++i) start += line[i].buildTime();
             }
         }
         if (start < bestStart || (start == bestStart && (u->isCompleted() != bestDone ? u->isCompleted() : unitBefore(u, best)))) { bestStart = start; best = u; bestDone = u->isCompleted(); }
@@ -2350,6 +2364,8 @@ bool BuildExecutor::tryExecute(int action, std::string& why) {
     w.tile = tile;
     w.issuedFrame = Broodwar->getFrameCount();
     w.expectedCount = before;
+    w.from = builder->getPosition();
+    w.movedFrame = w.issuedFrame;
     watches_.push_back(w);
     return true;
 }
@@ -2470,8 +2486,12 @@ void BuildExecutor::checkBuildWatches() {
             continue;
         }
         bool stuck = !w.builder || !w.builder->exists() || (w.builder->isIdle() && now - w.issuedFrame > Broodwar->getLatencyFrames() + 8);
+        // 덩이 사이의 틈에서 캐던 일꾼은 건설 명령을 받고도 빠져나오지 못할 때가 있다. 예전엔 600프레임을 그냥 보냈다 (2026-12-23)
+        if (w.builder && w.builder->getPosition().getDistance(w.from) > 4) { w.from = w.builder->getPosition(); w.movedFrame = now; }
+        bool jammed = w.builder && now - w.movedFrame >= kJammedFrames
+                      && w.tile.isValid() && w.builder->getDistance(Position(w.tile)) > 96;
         int confirm = w.type.isResourceDepot() ? kBuildConfirmFrames * 3 : kBuildConfirmFrames;
-        if ((stuck || now - w.issuedFrame > confirm) && now - w.issuedFrame >= kReissueInterval) {
+        if ((stuck || jammed || now - w.issuedFrame > confirm) && now - w.issuedFrame >= kReissueInterval) {
             if (++w.retries > kMaxBuildRetries) {
                 Broodwar->printf("build %s abandoned after %d retries", w.type.c_str(), w.retries);
                 abandoned_.push_back(w.type.c_str());
@@ -2490,7 +2510,16 @@ void BuildExecutor::checkBuildWatches() {
             w.tile = TilePositions::Invalid;
             bool ok = issueBuild(w.type, w.anchor, b, tile, why, &w.tried);
             if (!ok && why == "no free worker" && !w.tried.empty()) { w.tried.clear(); ok = issueBuild(w.type, w.anchor, b, tile, why); }
-            if (ok) { w.builder = b; w.tile = tile; w.issuedFrame = now; }
+            if (ok) {
+                // 갇힌 일꾼은 캐던 덩이로 돌려보낸다. 그냥 두면 나중에 풀려나 같은 건물을 하나 더 지을 수 있다
+                auto own = jammed && b != w.builder ? workerPatch_.find(w.builder->getID()) : workerPatch_.end();
+                if (own != workerPatch_.end() && own->second) w.builder->gather(own->second);
+                w.builder = b;
+                w.tile = tile;
+                w.issuedFrame = now;
+                w.from = b->getPosition();
+                w.movedFrame = now;
+            }
             else {
                 // 실패해도 다음 시도는 kReissueInterval 뒤 (예전엔 매 프레임 다시 시도해 200프레임 만에 '201회'로 포기했다, 2026-11-08 밤)
                 w.issuedFrame = now;

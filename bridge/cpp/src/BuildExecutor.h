@@ -99,6 +99,7 @@ private:
     BWAPI::TilePosition siteTile(BWAPI::UnitType type) const;
     std::map<int, int> siteBlocked_;             // 자리(x*10000+y) -> build() 가 거부한 횟수
     std::map<int, BWAPI::Unit> toGas_;           // 든 미네랄을 반납하고 가스로 갈 일꾼 -> 가스 건물
+    std::map<int, int> gasSent_;                 // 그 일꾼에게 가스로 가라고 한 프레임
     bool pendingOf(BWAPI::UnitType t) const;   // 명령은 냈지만 아직 놓이지 않은 건설이 있는가
     BWAPI::TilePosition findExpansion() const; // 앞마당 넥서스 자리 (멀티). 기지 수가 같으면 캐시
     BWAPI::TilePosition computeExpansion() const;
@@ -160,6 +161,8 @@ private:
         int retries = 0;
         std::vector<int> tried;  // 실패한 건설 프로브 ID (갇힌 프로브를 다시 고르지 않게)
         int requestId = -1;      // 라이브 v2: 이 건설을 요구한 요청
+        BWAPI::Position from;    // 일꾼이 마지막으로 움직인 곳과 때. 오래 그대로면 갇힌 것이다
+        int movedFrame = 0;
     };
     // ---- 라이브 v2: 비동기 요청. 수명 queued → issued(건물: 놓일 때까지) → done | failed(사유)
     struct Request {
