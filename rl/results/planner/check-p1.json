@@ -4,43 +4,43 @@
 "summary": {
 "before": {
 "failed": 1,
-"late_mean": 26.3,
-"late_max": 348,
+"late_mean": 25.5,
+"late_max": 393,
 "best": 37,
-"error_mean": -29.1,
-"error_abs": 70.7,
-"seconds_mean": 6.52,
-"seconds_max": 17.18
+"error_mean": -35.5,
+"error_abs": 68.4,
+"seconds_mean": 4.78,
+"seconds_max": 9.93
 },
 "expsim": {
 "failed": 1,
-"late_mean": 22.7,
-"late_max": 348,
+"late_mean": 21.9,
+"late_max": 393,
 "best": 39,
-"error_mean": -22.4,
-"error_abs": 66.2,
-"seconds_mean": 6.47,
-"seconds_max": 17.43
+"error_mean": -28.8,
+"error_abs": 63.9,
+"seconds_mean": 4.9,
+"seconds_max": 11.02
 },
 "formula": {
 "failed": 1,
 "late_mean": 1.1,
 "late_max": 21,
 "best": 50,
-"error_mean": 8.2,
-"error_abs": 41.6,
-"seconds_mean": 0.12,
-"seconds_max": 0.5
+"error_mean": 2.6,
+"error_abs": 36.0,
+"seconds_mean": 0.09,
+"seconds_max": 0.41
 },
 "engine": {
 "failed": 1,
-"late_mean": 34.0,
+"late_mean": 33.9,
 "late_max": 438,
 "best": 42,
-"error_mean": -2.1,
-"error_abs": 41.5,
-"seconds_mean": 2.05,
-"seconds_max": 4.39
+"error_mean": -7.9,
+"error_abs": 36.7,
+"seconds_mean": 1.45,
+"seconds_max": 2.6
 }
 },
 "rows": [
@@ -53,25 +53,25 @@
 "plan": 4420,
 "openbw": 4370,
 "seq": "2213333",
-"seconds": 3.53
+"seconds": 4.28
 },
 "expsim": {
 "plan": 4269,
 "openbw": 4177,
 "seq": "2223333",
-"seconds": 2.74
+"seconds": 3.23
 },
 "formula": {
 "plan": 4177,
 "openbw": 4177,
 "seq": "2223333",
-"seconds": 0.1
+"seconds": 0.15
 },
 "engine": {
 "plan": 4179,
 "openbw": 4177,
 "seq": "2223333",
-"seconds": 1.17
+"seconds": 1.48
 }
 },
 {
@@ -83,25 +83,25 @@
 "plan": 6113,
 "openbw": 6118,
 "seq": "33333",
-"seconds": 3.22
+"seconds": 3.89
 },
 "expsim": {
 "plan": 6113,
 "openbw": 6118,
 "seq": "33333",
-"seconds": 3.07
+"seconds": 3.77
 },
 "formula": {
 "plan": 6116,
 "openbw": 6118,
 "seq": "33333",
-"seconds": 0.06
+"seconds": 0.07
 },
 "engine": {
 "plan": 6100,
 "openbw": 6118,
 "seq": "33333",
-"seconds": 0.98
+"seconds": 1.24
 }
 },
 {
@@ -113,25 +113,25 @@
 "plan": 5784,
 "openbw": 5760,
 "seq": "333133",
-"seconds": 2.35
+"seconds": 2.84
 },
 "expsim": {
 "plan": 5753,
 "openbw": 5760,
 "seq": "33333",
-"seconds": 2.45
+"seconds": 2.94
 },
 "formula": {
 "plan": 5639,
 "openbw": 5638,
 "seq": "233333",
-"seconds": 0.07
+"seconds": 0.08
 },
 "engine": {
 "plan": 5628,
 "openbw": 5638,
 "seq": "233333",
-"seconds": 0.96
+"seconds": 1.15
 }
 },
 {
@@ -143,25 +143,25 @@
 "plan": 4365,
 "openbw": 4375,
 "seq": "0233333",
-"seconds": 4.77
+"seconds": 5.88
 },
 "expsim": {
 "plan": 4365,
 "openbw": 4375,
 "seq": "0233333",
-"seconds": 4.77
+"seconds": 5.91
 },
 "formula": {
 "plan": 4364,
 "openbw": 4375,
 "seq": "0233333",
-"seconds": 0.06
+"seconds": 0.11
 },
 "engine": {
 "plan": 4327,
 "openbw": 4354,
 "seq": "2033333",
-"seconds": 1.18
+"seconds": 1.49
 }
 },
 {
@@ -173,13 +173,13 @@
 "plan": 3855,
 "openbw": 3823,
 "seq": "23",
-"seconds": 2.22
+"seconds": 2.71
 },
 "expsim": {
 "plan": 3855,
 "openbw": 3823,
 "seq": "23",
-"seconds": 2.27
+"seconds": 2.63
 },
 "formula": {
 "plan": 3853,
@@ -191,7 +191,7 @@
 "plan": 3831,
 "openbw": 3823,
 "seq": "23",
-"seconds": 0.96
+"seconds": 1.22
 }
 },
 {
@@ -203,25 +203,25 @@
 "plan": 5473,
 "openbw": 5443,
 "seq": "002652777",
-"seconds": 7.04
+"seconds": 8.7
 },
 "expsim": {
 "plan": 5473,
 "openbw": 5443,
 "seq": "002652777",
-"seconds": 7.07
+"seconds": 8.94
 },
 "formula": {
 "plan": 5362,
 "openbw": 5395,
 "seq": "0000202526777",
-"seconds": 0.16
+"seconds": 0.22
 },
 "engine": {
 "plan": 5523,
 "openbw": 5501,
 "seq": "002202506777",
-"seconds": 1.5
+"seconds": 1.99
 }
 },
 {
@@ -233,13 +233,13 @@
 "plan": 4043,
 "openbw": 4049,
 "seq": "3",
-"seconds": 4.78
+"seconds": 6.12
 },
 "expsim": {
 "plan": 4043,
 "openbw": 4049,
 "seq": "3",
-"seconds": 4.72
+"seconds": 6.0
 },
 "formula": {
 "plan": 4045,
@@ -251,7 +251,7 @@
 "plan": 4030,
 "openbw": 4049,
 "seq": "3",
-"seconds": 1.0
+"seconds": 1.11
 }
 },
 {
@@ -263,25 +263,25 @@
 "plan": 6169,
 "openbw": 6049,
 "seq": "0062777",
-"seconds": 2.9
+"seconds": 3.46
 },
 "expsim": {
 "plan": 6169,
 "openbw": 6049,
 "seq": "0062777",
-"seconds": 2.9
+"seconds": 3.63
 },
 "formula": {
 "plan": 6070,
 "openbw": 6037,
 "seq": "062777",
-"seconds": 0.1
+"seconds": 0.12
 },
 "engine": {
 "plan": 6016,
 "openbw": 6027,
 "seq": "0602777",
-"seconds": 1.25
+"seconds": 1.57
 }
 },
 {
@@ -293,25 +293,25 @@
 "plan": 4894,
 "openbw": 4771,
 "seq": "12203313333",
-"seconds": 6.46
+"seconds": 7.17
 },
 "expsim": {
 "plan": 4862,
 "openbw": 4771,
 "seq": "12203333133",
-"seconds": 7.13
+"seconds": 7.01
 },
 "formula": {
 "plan": 4712,
 "openbw": 4732,
 "seq": "010020223331333",
-"seconds": 0.31
+"seconds": 0.41
 },
 "engine": {
 "plan": 5049,
 "openbw": 5089,
 "seq": "01223300013333",
-"seconds": 1.21
+"seconds": 1.78
 }
 },
 {
@@ -323,25 +323,25 @@
 "plan": 3770,
 "openbw": 3753,
 "seq": "2333",
-"seconds": 4.39
+"seconds": 4.58
 },
 "expsim": {
 "plan": 3770,
 "openbw": 3753,
 "seq": "2333",
-"seconds": 4.76
+"seconds": 4.56
 },
 "formula": {
 "plan": 3700,
 "openbw": 3753,
 "seq": "2333",
-"seconds": 0.04
+"seconds": 0.05
 },
 "engine": {
 "plan": 3743,
 "openbw": 3753,
 "seq": "2333",
-"seconds": 1.12
+"seconds": 1.85
 }
 },
 {
@@ -353,25 +353,25 @@
 "plan": 8527,
 "openbw": 8474,
 "seq": "0017777",
-"seconds": 5.92
+"seconds": 4.87
 },
 "expsim": {
 "plan": 8527,
 "openbw": 8474,
 "seq": "0017777",
-"seconds": 6.26
+"seconds": 4.75
 },
 "formula": {
 "plan": 8472,
 "openbw": 8474,
 "seq": "0017777",
-"seconds": 0.08
+"seconds": 0.1
 },
 "engine": {
 "plan": 8470,
 "openbw": 8474,
 "seq": "0017777",
-"seconds": 1.42
+"seconds": 1.33
 }
 },
 {
@@ -383,25 +383,25 @@
 "plan": 11026,
 "openbw": 11036,
 "seq": "1333",
-"seconds": 6.26
+"seconds": 3.66
 },
 "expsim": {
 "plan": 11026,
 "openbw": 11036,
 "seq": "1333",
-"seconds": 6.65
+"seconds": 4.27
 },
 "formula": {
 "plan": 11020,
 "openbw": 11036,
 "seq": "1333",
-"seconds": 0.08
+"seconds": 0.05
 },
 "engine": {
 "plan": 11286,
 "openbw": 11036,
 "seq": "1333",
-"seconds": 1.41
+"seconds": 0.84
 }
 },
 {
@@ -413,25 +413,25 @@
 "plan": 7493,
 "openbw": 7709,
 "seq": "57",
-"seconds": 6.91
+"seconds": 3.7
 },
 "expsim": {
 "plan": 7493,
 "openbw": 7709,
 "seq": "57",
-"seconds": 7.08
+"seconds": 3.67
 },
 "formula": {
 "plan": 7644,
 "openbw": 7709,
 "seq": "57",
-"seconds": 0.03
+"seconds": 0.02
 },
 "engine": {
 "plan": 7667,
 "openbw": 7709,
 "seq": "57",
-"seconds": 1.89
+"seconds": 1.02
 }
 },
 {
@@ -443,25 +443,25 @@
 "plan": 5628,
 "openbw": 5578,
 "seq": "02777",
-"seconds": 4.28
+"seconds": 2.32
 },
 "expsim": {
 "plan": 5628,
 "openbw": 5578,
 "seq": "02777",
-"seconds": 4.38
+"seconds": 2.67
 },
 "formula": {
 "plan": 5598,
 "openbw": 5578,
 "seq": "2777",
-"seconds": 0.06
+"seconds": 0.03
 },
 "engine": {
 "plan": 5631,
 "openbw": 5578,
 "seq": "2777",
-"seconds": 1.91
+"seconds": 1.14
 }
 },
 {
@@ -473,25 +473,25 @@
 "plan": 8152,
 "openbw": 8159,
 "seq": "321333",
-"seconds": 3.49
+"seconds": 2.02
 },
 "expsim": {
 "plan": 8152,
 "openbw": 8159,
 "seq": "321333",
-"seconds": 3.41
+"seconds": 1.92
 },
 "formula": {
 "plan": 8158,
 "openbw": 8159,
 "seq": "231333",
-"seconds": 0.2
+"seconds": 0.1
 },
 "engine": {
 "plan": 8213,
 "openbw": 8191,
 "seq": "32310033",
-"seconds": 1.85
+"seconds": 1.03
 }
 },
 {
@@ -503,25 +503,25 @@
 "plan": 6350,
 "openbw": 6144,
 "seq": "000026277",
-"seconds": 9.75
+"seconds": 5.11
 },
 "expsim": {
 "plan": 6350,
 "openbw": 6144,
 "seq": "000026277",
-"seconds": 9.71
+"seconds": 5.05
 },
 "formula": {
 "plan": 6292,
 "openbw": 6114,
 "seq": "000022677",
-"seconds": 0.11
+"seconds": 0.06
 },
 "engine": {
 "plan": 6272,
 "openbw": 6178,
 "seq": "00022677",
-"seconds": 3.21
+"seconds": 1.65
 }
 },
 {
@@ -533,25 +533,25 @@
 "plan": 5544,
 "openbw": 5510,
 "seq": "000265277",
-"seconds": 11.93
+"seconds": 6.35
 },
 "expsim": {
 "plan": 5544,
 "openbw": 5510,
 "seq": "000265277",
-"seconds": 11.84
+"seconds": 6.23
 },
 "formula": {
 "plan": 5472,
 "openbw": 5422,
 "seq": "000225677",
-"seconds": 0.16
+"seconds": 0.09
 },
 "engine": {
 "plan": 5495,
 "openbw": 5489,
 "seq": "002205677",
-"seconds": 3.31
+"seconds": 1.74
 }
 },
 {
@@ -563,25 +563,25 @@
 "plan": 6753,
 "openbw": 6908,
 "seq": "7",
-"seconds": 0.94
+"seconds": 0.62
 },
 "expsim": {
 "plan": 6753,
 "openbw": 6908,
 "seq": "7",
-"seconds": 0.93
+"seconds": 0.45
 },
 "formula": {
 "plan": 6756,
 "openbw": 6908,
 "seq": "7",
-"seconds": 0.02
+"seconds": 0.01
 },
 "engine": {
 "plan": 6975,
 "openbw": 6908,
 "seq": "7",
-"seconds": 1.65
+"seconds": 0.9
 }
 },
 {
@@ -591,27 +591,27 @@
 "from": 996,
 "before": {
 "plan": 5337,
-"openbw": 5332,
+"openbw": 5302,
 "seq": "02652777",
-"seconds": 13.84
+"seconds": 7.07
 },
 "expsim": {
 "plan": 5337,
-"openbw": 5332,
+"openbw": 5302,
 "seq": "02652777",
-"seconds": 13.83
+"seconds": 8.23
 },
 "formula": {
 "plan": 5212,
 "openbw": 5231,
 "seq": "000202526777",
-"seconds": 0.34
+"seconds": 0.16
 },
 "engine": {
 "plan": 5320,
 "openbw": 5351,
 "seq": "00222506777",
-"seconds": 3.14
+"seconds": 1.6
 }
 },
 {
@@ -623,25 +623,25 @@
 "plan": 3699,
 "openbw": 3701,
 "seq": "33",
-"seconds": 8.3
+"seconds": 4.46
 },
 "expsim": {
 "plan": 3699,
 "openbw": 3701,
 "seq": "33",
-"seconds": 8.53
+"seconds": 4.46
 },
 "formula": {
 "plan": 3694,
 "openbw": 3701,
 "seq": "33",
-"seconds": 0.02
+"seconds": 0.01
 },
 "engine": {
 "plan": 3700,
 "openbw": 3701,
 "seq": "33",
-"seconds": 2.16
+"seconds": 1.17
 }
 },
 {
@@ -653,25 +653,25 @@
 "plan": 3698,
 "openbw": 3608,
 "seq": "2233",
-"seconds": 6.91
+"seconds": 4.15
 },
 "expsim": {
 "plan": 3698,
 "openbw": 3608,
 "seq": "2233",
-"seconds": 6.49
+"seconds": 4.08
 },
 "formula": {
 "plan": 3661,
 "openbw": 3608,
 "seq": "2233",
-"seconds": 0.08
+"seconds": 0.04
 },
 "engine": {
 "plan": 3603,
 "openbw": 3608,
 "seq": "2233",
-"seconds": 2.23
+"seconds": 1.27
 }
 },
 {
@@ -683,25 +683,25 @@
 "plan": 4894,
 "openbw": 4832,
 "seq": "0233333",
-"seconds": 13.35
+"seconds": 6.49
 },
 "expsim": {
 "plan": 4786,
 "openbw": 4839,
 "seq": "00233333",
-"seconds": 13.62
+"seconds": 6.4
 },
 "formula": {
 "plan": 4775,
 "openbw": 4839,
 "seq": "00233333",
-"seconds": 0.2
+"seconds": 0.14
 },
 "engine": {
 "plan": 4806,
 "openbw": 4818,
 "seq": "02033333",
-"seconds": 2.82
+"seconds": 1.49
 }
 },
 {
@@ -713,25 +713,25 @@
 "plan": 7254,
 "openbw": 7260,
 "seq": "7",
-"seconds": 0.55
+"seconds": 0.37
 },
 "expsim": {
 "plan": 7254,
 "openbw": 7260,
 "seq": "7",
-"seconds": 0.56
+"seconds": 0.28
 },
 "formula": {
 "plan": 7256,
 "openbw": 7260,
 "seq": "7",
-"seconds": 0.02
+"seconds": 0.01
 },
 "engine": {
 "plan": 7309,
 "openbw": 7260,
 "seq": "7",
-"seconds": 1.48
+"seconds": 0.67
 }
 },
 {
@@ -743,25 +743,25 @@
 "plan": 7465,
 "openbw": 7324,
 "seq": "777",
-"seconds": 10.29
+"seconds": 4.9
 },
 "expsim": {
 "plan": 7465,
 "openbw": 7324,
 "seq": "777",
-"seconds": 10.42
+"seconds": 4.87
 },
 "formula": {
 "plan": 7313,
 "openbw": 7324,
 "seq": "777",
-"seconds": 0.09
+"seconds": 0.04
 },
 "engine": {
 "plan": 7333,
 "openbw": 7324,
 "seq": "777",
-"seconds": 2.93
+"seconds": 1.36
 }
 },
 {
@@ -773,25 +773,25 @@
 "plan": 4934,
 "openbw": 4939,
 "seq": "333",
-"seconds": 4.01
+"seconds": 2.16
 },
 "expsim": {
 "plan": 4934,
 "openbw": 4939,
 "seq": "333",
-"seconds": 0.93
+"seconds": 0.41
 },
 "formula": {
 "plan": 4938,
 "openbw": 4939,
 "seq": "333",
-"seconds": 0.06
+"seconds": 0.02
 },
 "engine": {
 "plan": 4954,
 "openbw": 4939,
 "seq": "333",
-"seconds": 2.01
+"seconds": 0.92
 }
 },
 {
@@ -803,25 +803,25 @@
 "plan": 5099,
 "openbw": 5174,
 "seq": "7",
-"seconds": 0.04
+"seconds": 0.02
 },
 "expsim": {
 "plan": 5099,
 "openbw": 5174,
 "seq": "7",
-"seconds": 0.04
+"seconds": 0.02
 },
 "formula": {
 "plan": 5103,
 "openbw": 5174,
 "seq": "7",
-"seconds": 0.02
+"seconds": 0.01
 },
 "engine": {
 "plan": 5183,
 "openbw": 5174,
 "seq": "7",
-"seconds": 1.5
+"seconds": 0.65
 }
 },
 {
@@ -831,27 +831,27 @@
 "from": 2793,
 "before": {
 "plan": 4766,
-"openbw": 5053,
+"openbw": 4743,
 "seq": "23333",
-"seconds": 6.37
+"seconds": 3.05
 },
 "expsim": {
 "plan": 4766,
-"openbw": 5053,
+"openbw": 4743,
 "seq": "23333",
-"seconds": 6.44
+"seconds": 3.66
 },
 "formula": {
 "plan": 4733,
-"openbw": 5053,
+"openbw": 4743,
 "seq": "23333",
-"seconds": 0.13
+"seconds": 0.06
 },
 "engine": {
 "plan": 4758,
-"openbw": 5053,
+"openbw": 4743,
 "seq": "23333",
-"seconds": 2.18
+"seconds": 1.04
 }
 },
 {
@@ -861,27 +861,27 @@
 "from": 968,
 "before": {
 "plan": 5653,
-"openbw": 5810,
+"openbw": 5855,
 "seq": "022657777",
-"seconds": 17.18
+"seconds": 8.77
 },
 "expsim": {
 "plan": 5653,
-"openbw": 5810,
+"openbw": 5855,
 "seq": "022657777",
-"seconds": 17.43
+"seconds": 8.76
 },
 "formula": {
 "plan": 5474,
 "openbw": 5462,
 "seq": "0022567777",
-"seconds": 0.5
+"seconds": 0.23
 },
 "engine": {
 "plan": 5636,
 "openbw": 5694,
 "seq": "0022506077177",
-"seconds": 4.0
+"seconds": 1.88
 }
 },
 {
@@ -893,25 +893,25 @@
 "plan": 11816,
 "openbw": 11742,
 "seq": "0000017777",
-"seconds": 13.99
+"seconds": 7.46
 },
 "expsim": {
 "plan": 11816,
 "openbw": 11742,
 "seq": "0000017777",
-"seconds": 14.09
+"seconds": 7.85
 },
 "formula": {
 "plan": 11621,
 "openbw": 11719,
 "seq": "07777",
-"seconds": 0.11
+"seconds": 0.05
 },
 "engine": {
 "plan": 11478,
 "openbw": 11719,
 "seq": "07777",
-"seconds": 3.0
+"seconds": 1.32
 }
 },
 {
@@ -923,25 +923,25 @@
 "plan": 7733,
 "openbw": 7808,
 "seq": "7",
-"seconds": 2.27
+"seconds": 1.27
 },
 "expsim": {
 "plan": 7733,
 "openbw": 7808,
 "seq": "7",
-"seconds": 2.28
+"seconds": 0.94
 },
 "formula": {
 "plan": 7737,
 "openbw": 7808,
 "seq": "7",
-"seconds": 0.02
+"seconds": 0.01
 },
 "engine": {
 "plan": 7802,
 "openbw": 7808,
 "seq": "7",
-"seconds": 2.39
+"seconds": 1.1
 }
 },
 {
@@ -953,25 +953,25 @@
 "plan": 4540,
 "openbw": 4582,
 "seq": "3",
-"seconds": 13.47
+"seconds": 7.76
 },
 "expsim": {
 "plan": 4540,
 "openbw": 4582,
 "seq": "3",
-"seconds": 13.37
+"seconds": 7.89
 },
 "formula": {
 "plan": 4521,
 "openbw": 4582,
 "seq": "3",
-"seconds": 0.04
+"seconds": 0.01
 },
 "engine": {
 "plan": 4552,
 "openbw": 4582,
 "seq": "3",
-"seconds": 2.83
+"seconds": 1.52
 }
 },
 {
@@ -983,25 +983,25 @@
 "plan": 8664,
 "openbw": 8605,
 "seq": "7777",
-"seconds": 5.56
+"seconds": 2.68
 },
 "expsim": {
 "plan": 8664,
 "openbw": 8605,
 "seq": "7777",
-"seconds": 5.55
+"seconds": 2.98
 },
 "formula": {
 "plan": 8619,
 "openbw": 8605,
 "seq": "7777",
-"seconds": 0.09
+"seconds": 0.04
 },
 "engine": {
 "plan": 8514,
 "openbw": 8605,
 "seq": "7777",
-"seconds": 2.59
+"seconds": 1.35
 }
 },
 {
@@ -1013,25 +1013,25 @@
 "plan": 6875,
 "openbw": 6877,
 "seq": "000026277177",
-"seconds": 11.89
+"seconds": 6.49
 },
 "expsim": {
 "plan": 6875,
 "openbw": 6877,
 "seq": "000026277177",
-"seconds": 11.94
+"seconds": 7.42
 },
 "formula": {
 "plan": 6835,
 "openbw": 6804,
 "seq": "002267777",
-"seconds": 0.48
+"seconds": 0.4
 },
 "engine": {
 "plan": 6870,
 "openbw": 6804,
 "seq": "002267777",
-"seconds": 4.39
+"seconds": 2.54
 }
 },
 {
@@ -1043,25 +1043,25 @@
 "plan": 5311,
 "openbw": 5238,
 "seq": "3333",
-"seconds": 6.59
+"seconds": 3.55
 },
 "expsim": {
 "plan": 5311,
 "openbw": 5238,
 "seq": "3333",
-"seconds": 6.13
+"seconds": 3.16
 },
 "formula": {
 "plan": 5224,
 "openbw": 5238,
 "seq": "3333",
-"seconds": 0.04
+"seconds": 0.03
 },
 "engine": {
 "plan": 5235,
 "openbw": 5238,
 "seq": "3333",
-"seconds": 2.59
+"seconds": 1.28
 }
 },
 {
@@ -1073,25 +1073,25 @@
 "plan": 3861,
 "openbw": 3809,
 "seq": "02333",
-"seconds": 10.85
+"seconds": 5.09
 },
 "expsim": {
 "plan": 3861,
 "openbw": 3809,
 "seq": "02333",
-"seconds": 10.89
+"seconds": 6.16
 },
 "formula": {
 "plan": 3796,
 "openbw": 3809,
 "seq": "02333",
-"seconds": 0.11
+"seconds": 0.04
 },
 "engine": {
 "plan": 3780,
 "openbw": 3809,
 "seq": "02333",
-"seconds": 3.23
+"seconds": 1.48
 }
 },
 {
@@ -1103,25 +1103,25 @@
 "plan": 8670,
 "openbw": 8520,
 "seq": "00607777",
-"seconds": 12.26
+"seconds": 6.64
 },
 "expsim": {
 "plan": 8670,
 "openbw": 8520,
 "seq": "00607777",
-"seconds": 12.78
+"seconds": 9.01
 },
 "formula": {
 "plan": 8584,
 "openbw": 8520,
 "seq": "00607777",
-"seconds": 0.15
+"seconds": 0.07
 },
 "engine": {
 "plan": 8601,
 "openbw": 8520,
 "seq": "00607777",
-"seconds": 3.32
+"seconds": 1.65
 }
 },
 {
@@ -1133,25 +1133,25 @@
 "plan": 3957,
 "openbw": 3925,
 "seq": "2233",
-"seconds": 4.45
+"seconds": 2.07
 },
 "expsim": {
 "plan": 3957,
 "openbw": 3925,
 "seq": "2233",
-"seconds": 4.36
+"seconds": 2.04
 },
 "formula": {
 "plan": 3913,
 "openbw": 3925,
 "seq": "2233",
-"seconds": 0.09
+"seconds": 0.05
 },
 "engine": {
 "plan": 3930,
 "openbw": 3925,
 "seq": "2233",
-"seconds": 2.96
+"seconds": 1.21
 }
 },
 {
@@ -1161,27 +1161,27 @@
 "from": 2522,
 "before": {
 "plan": 5181,
-"openbw": 5214,
+"openbw": 5222,
 "seq": "5277",
-"seconds": 11.88
+"seconds": 9.4
 },
 "expsim": {
 "plan": 5181,
-"openbw": 5214,
+"openbw": 5222,
 "seq": "5277",
-"seconds": 11.89
+"seconds": 8.51
 },
 "formula": {
 "plan": 5166,
-"openbw": 5214,
+"openbw": 5222,
 "seq": "5277",
-"seconds": 0.09
+"seconds": 0.04
 },
 "engine": {
 "plan": 5206,
-"openbw": 5214,
+"openbw": 5222,
 "seq": "5277",
-"seconds": 2.96
+"seconds": 1.44
 }
 },
 {
@@ -1193,25 +1193,25 @@
 "plan": 9680,
 "openbw": 9534,
 "seq": "0177",
-"seconds": 10.4
+"seconds": 6.86
 },
 "expsim": {
 "plan": 9680,
 "openbw": 9534,
 "seq": "0177",
-"seconds": 10.53
+"seconds": 8.06
 },
 "formula": {
 "plan": 9593,
 "openbw": 9534,
 "seq": "0177",
-"seconds": 0.06
+"seconds": 0.03
 },
 "engine": {
 "plan": 9717,
 "openbw": 9550,
 "seq": "177",
-"seconds": 2.52
+"seconds": 1.32
 }
 },
 {
@@ -1223,25 +1223,25 @@
 "plan": 4394,
 "openbw": 4400,
 "seq": "23333",
-"seconds": 9.12
+"seconds": 6.39
 },
 "expsim": {
 "plan": 4394,
 "openbw": 4400,
 "seq": "23333",
-"seconds": 8.85
+"seconds": 6.6
 },
 "formula": {
 "plan": 4405,
 "openbw": 4400,
 "seq": "23333",
-"seconds": 0.16
+"seconds": 0.09
 },
 "engine": {
 "plan": 4411,
 "openbw": 4400,
 "seq": "23333",
-"seconds": 3.31
+"seconds": 2.39
 }
 },
 {
@@ -1253,25 +1253,25 @@
 "plan": 6895,
 "openbw": 6635,
 "seq": "0000267777",
-"seconds": 11.33
+"seconds": 9.93
 },
 "expsim": {
 "plan": 6895,
 "openbw": 6635,
 "seq": "0000267777",
-"seconds": 10.73
+"seconds": 10.14
 },
 "formula": {
 "plan": 6651,
 "openbw": 6635,
 "seq": "0000267777",
-"seconds": 0.31
+"seconds": 0.28
 },
 "engine": {
 "plan": 6604,
 "openbw": 6635,
 "seq": "0000267777",
-"seconds": 3.18
+"seconds": 2.6
 }
 },
 {
@@ -1283,25 +1283,25 @@
 "plan": 5656,
 "openbw": 5548,
 "seq": "22233333",
-"seconds": 2.83
+"seconds": 2.71
 },
 "expsim": {
 "plan": 5656,
 "openbw": 5548,
 "seq": "22233333",
-"seconds": 2.71
+"seconds": 3.0
 },
 "formula": {
 "plan": 5563,
 "openbw": 5548,
 "seq": "22233333",
-"seconds": 0.19
+"seconds": 0.18
 },
 "engine": {
 "plan": 5963,
 "openbw": 5907,
 "seq": "2323100300133",
-"seconds": 1.66
+"seconds": 1.48
 }
 },
 {
@@ -1313,13 +1313,13 @@
 "plan": 6444,
 "openbw": 6446,
 "seq": "677",
-"seconds": 2.63
+"seconds": 2.49
 },
 "expsim": {
 "plan": 6444,
 "openbw": 6446,
 "seq": "677",
-"seconds": 2.57
+"seconds": 2.96
 },
 "formula": {
 "plan": 6444,
@@ -1331,7 +1331,7 @@
 "plan": 6452,
 "openbw": 6446,
 "seq": "677",
-"seconds": 1.49
+"seconds": 1.27
 }
 },
 {
@@ -1341,15 +1341,15 @@
 "from": 2760,
 "before": {
 "plan": 5983,
-"openbw": 5795,
+"openbw": 5796,
 "seq": "221233333",
-"seconds": 2.09
+"seconds": 2.18
 },
 "expsim": {
 "plan": 5814,
 "openbw": 5789,
 "seq": "22233333",
-"seconds": 2.14
+"seconds": 2.09
 },
 "formula": {
 "plan": 5787,
@@ -1361,7 +1361,7 @@
 "plan": 5783,
 "openbw": 5789,
 "seq": "22233333",
-"seconds": 1.66
+"seconds": 1.75
 }
 },
 {
@@ -1373,25 +1373,25 @@
 "plan": 4508,
 "openbw": 4498,
 "seq": "23333",
-"seconds": 4.87
+"seconds": 4.99
 },
 "expsim": {
 "plan": 4508,
 "openbw": 4498,
 "seq": "23333",
-"seconds": 4.98
+"seconds": 4.92
 },
 "formula": {
 "plan": 4477,
 "openbw": 4498,
 "seq": "23333",
-"seconds": 0.06
+"seconds": 0.1
 },
 "engine": {
 "plan": 4469,
 "openbw": 4498,
 "seq": "23333",
-"seconds": 1.85
+"seconds": 1.68
 }
 },
 {
@@ -1403,25 +1403,25 @@
 "plan": 4764,
 "openbw": 4771,
 "seq": "333133",
-"seconds": 6.48
+"seconds": 6.04
 },
 "expsim": {
 "plan": 4764,
 "openbw": 4771,
 "seq": "333133",
-"seconds": 6.29
+"seconds": 6.77
 },
 "formula": {
 "plan": 4731,
 "openbw": 4771,
 "seq": "333133",
-"seconds": 0.11
+"seconds": 0.12
 },
 "engine": {
 "plan": 4807,
 "openbw": 4806,
 "seq": "3331033",
-"seconds": 1.69
+"seconds": 1.79
 }
 },
 {
@@ -1433,25 +1433,25 @@
 "plan": 5058,
 "openbw": 5068,
 "seq": "00033333",
-"seconds": 8.89
+"seconds": 9.4
 },
 "expsim": {
 "plan": 5058,
 "openbw": 5068,
 "seq": "00033333",
-"seconds": 8.68
+"seconds": 11.02
 },
 "formula": {
 "plan": 5026,
 "openbw": 5068,
 "seq": "00033333",
-"seconds": 0.12
+"seconds": 0.1
 },
 "engine": {
 "plan": 5060,
 "openbw": 5059,
 "seq": "0033333",
-"seconds": 2.03
+"seconds": 2.13
 }
 },
 {
@@ -1463,25 +1463,25 @@
 "plan": 6316,
 "openbw": 6241,
 "seq": "132333",
-"seconds": 3.47
+"seconds": 3.61
 },
 "expsim": {
 "plan": 6316,
 "openbw": 6241,
 "seq": "132333",
-"seconds": 3.34
+"seconds": 3.72
 },
 "formula": {
 "plan": 6274,
 "openbw": 6241,
 "seq": "132333",
-"seconds": 0.1
+"seconds": 0.13
 },
 "engine": {
 "plan": 6235,
 "openbw": 6241,
 "seq": "1323033",
-"seconds": 1.4
+"seconds": 1.45
 }
 },
 {
@@ -1491,15 +1491,15 @@
 "from": 1042,
 "before": {
 "plan": 6759,
-"openbw": 6510,
+"openbw": 6451,
 "seq": "00002062777",
-"seconds": 7.67
+"seconds": 8.48
 },
 "expsim": {
 "plan": 6759,
-"openbw": 6510,
+"openbw": 6451,
 "seq": "00002062777",
-"seconds": 7.83
+"seconds": 8.38
 },
 "formula": {
 "plan": 6554,
@@ -1509,9 +1509,9 @@
 },
 "engine": {
 "plan": 6408,
-"openbw": 6373,
+"openbw": 6363,
 "seq": "0002062777",
-"seconds": 2.15
+"seconds": 2.34
 }
 },
 {
@@ -1523,25 +1523,25 @@
 "plan": 4201,
 "openbw": 4169,
 "seq": "23333",
-"seconds": 4.79
+"seconds": 4.81
 },
 "expsim": {
 "plan": 4201,
 "openbw": 4169,
 "seq": "23333",
-"seconds": 4.93
+"seconds": 4.85
 },
 "formula": {
 "plan": 4210,
 "openbw": 4169,
 "seq": "23333",
-"seconds": 0.08
+"seconds": 0.1
 },
 "engine": {
 "plan": 4205,
 "openbw": 4169,
 "seq": "23333",
-"seconds": 1.63
+"seconds": 1.76
 }
 },
 {
@@ -1553,25 +1553,25 @@
 "plan": 5372,
 "openbw": 5295,
 "seq": "2123233333",
-"seconds": 3.25
+"seconds": 4.55
 },
 "expsim": {
 "plan": 5307,
 "openbw": 5295,
 "seq": "222333333",
-"seconds": 3.49
+"seconds": 3.41
 },
 "formula": {
 "plan": 5104,
 "openbw": 5163,
 "seq": "22022333333",
-"seconds": 0.27
+"seconds": 0.24
 },
 "engine": {
 "plan": 5659,
 "openbw": 5601,
 "seq": "0220200013000333133",
-"seconds": 1.67
+"seconds": 1.57
 }
 },
 {
@@ -1583,13 +1583,13 @@
 "plan": 4407,
 "openbw": 4379,
 "seq": "21333",
-"seconds": 3.16
+"seconds": 3.54
 },
 "expsim": {
 "plan": 4407,
 "openbw": 4379,
 "seq": "2333",
-"seconds": 3.21
+"seconds": 4.66
 },
 "formula": {
 "plan": 4407,
@@ -1601,7 +1601,7 @@
 "plan": 4401,
 "openbw": 4379,
 "seq": "2333",
-"seconds": 1.46
+"seconds": 1.89
 }
 },
 {
@@ -1613,25 +1613,25 @@
 "plan": 4848,
 "openbw": 4803,
 "seq": "23",
-"seconds": 4.01
+"seconds": 4.75
 },
 "expsim": {
 "plan": 4848,
 "openbw": 4803,
 "seq": "23",
-"seconds": 3.81
+"seconds": 4.7
 },
 "formula": {
 "plan": 4829,
 "openbw": 4803,
 "seq": "23",
-"seconds": 0.01
+"seconds": 0.05
 },
 "engine": {
 "plan": 4813,
 "openbw": 4803,
 "seq": "23",
-"seconds": 1.39
+"seconds": 1.99
 }
 },
 {
@@ -1643,14 +1643,14 @@
 "plan": 7427,
 "openbw": null,
 "seq": "57",
-"seconds": 5.75,
+"seconds": 6.97,
 "error": "no change for 1350 frames (waiting: no build tile (cooldown))"
 },
 "expsim": {
 "plan": 7427,
 "openbw": null,
 "seq": "57",
-"seconds": 5.73,
+"seconds": 6.38,
 "error": "no change for 1350 frames (waiting: no build tile (cooldown))"
 },
 "formula": {
@@ -1677,25 +1677,25 @@
 "plan": 3819,
 "openbw": 3825,
 "seq": "3",
-"seconds": 2.56
+"seconds": 3.07
 },
 "expsim": {
 "plan": 3819,
 "openbw": 3825,
 "seq": "3",
-"seconds": 2.37
+"seconds": 3.22
 },
 "formula": {
 "plan": 3821,
 "openbw": 3825,
 "seq": "3",
-"seconds": 0.01
+"seconds": 0.02
 },
 "engine": {
 "plan": 3843,
 "openbw": 3825,
 "seq": "3",
-"seconds": 1.02
+"seconds": 1.12
 }
 }
 ]

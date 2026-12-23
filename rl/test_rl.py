@@ -14,6 +14,7 @@ from pathlib import Path
 import numpy as np
 
 import algos
+import book
 import formula
 from buildenv import ACTIONS, FAIL_FRAMES, INDEX, SCALE, BuildOrderEnv, goal_name, parse_goal, play, tidy
 from env import Obs
@@ -114,6 +115,24 @@ def test_resume():
           == [True, False, False, False])
 
 
+def test_book():
+    """빌드 책에서 지금 위치를 찾는 규칙과, 라이브 계획기가 책을 쓰는 조건."""
+    pages = {"map": "m", "starts": {"8,82": {"z2": {"seq": "0120033", "frames": [0, 700, 1500, 1501, 1700, 2500, 2600], "end": 3200}}}}
+    ask = lambda have, frame, start="8,82", goal="z2": book.find(pages, start, goal, have, frame)
+    check("처음에는 책 전체", ask([0] * 7, 3) == ([0, 1, 2, 0, 0, 3, 3], [0, 700, 1500, 1501, 1700, 2500, 2600], 3200))
+    check("중간에는 나머지", ask([2, 1, 1, 0, 0, 0, 0], 1600) == ([0, 3, 3], [1700, 2500, 2600], 3200))
+    check("늦음, 수가 다름, 자리나 목표가 다름이면 책을 쓰지 않음", [ask([2, 1, 1, 0, 0, 0, 0], 1749), ask([0, 1, 0, 0, 0, 0, 0], 800), ask([0] * 7, 3, "1,1"), ask([0] * 7, 3, goal="z3")]
+          == [None] * 4 and ask([2, 1, 1, 0, 0, 0, 0], 1748))
+    snap = {"frame": 1600, "map": "m", "state": [0, 0, 0, 0, 5, 1, 0, 0, 0, 1600], "bases": [{"done": True, "patches": 8, "x": 8, "y": 82, "queue": 1}],
+            "buildings": {"nexus": {"ready": 1}, "pylon": {"ready": 1}, "gateway": {"pending": [20]}}, "units": {}}
+    plan = lambda **kw: planner.plan_book({**snap, **kw}, "zealot", 2, 0, pages)
+    check("라이브 스냅샷에서 책을 이어 감", plan() and plan().actions == [0, 3, 3] and plan().end_frame == 3200 and plan().reason == "book")
+    check("다른 맵, 예비 자원, 사람이 지은 건물이면 책을 쓰지 않음", [plan(map="other"), plan(reserve_minerals=100), plan(buildings={**snap["buildings"], "forge": {"ready": 1}}),
+          plan(buildings={**snap["buildings"], "gateway": {"ready": 2}})] == [None] * 4)
+    c = formula.constants()
+    check("ranked 의 첫째 = T", formula.ranked(3, 0, c, 3)[0] == formula.T(3, 0, c, 3)[1])
+
+
 def test_proof():
     """최적 증명의 도구. 증명 자체는 rl/proof/prove.py 가 OpenBW 로 한다."""
     trace = [{"patch": 0, "id": 9, "x": 1, "y": 2}, [0, 5, 64, 1, 85, 9, 0, 10, 10], [50, 5, 64, 1, 87, 9, 0, 20, 10], [130, 5, 64, 1, 90, 9, 1, 20, 10],
@@ -144,6 +163,7 @@ if __name__ == "__main__":
     test_env()
     test_formula()
     test_resume()
+    test_book()
     test_proof()
     test_algos()
     test_optimum()

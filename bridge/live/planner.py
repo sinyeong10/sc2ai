@@ -1,10 +1,11 @@
 """계획기: (스냅샷, 목표, 제약) → 명령열과 예상 프레임. 상태를 갖지 않는다.
 
-병력 목표는 두 가지로 푼다. 어느 쪽을 썼는지는 Plan.reason 에 남는다.
+병력 목표는 세 가지로 푼다. 어느 쪽을 썼는지는 Plan.reason 에 남는다.
+  book     게임 시작부터 책(rl/results/book.json)의 순서대로 온 동안. OpenBW 에서 직접 골라 둔 순서다
   formula  본진 하나에서 질럿·드라군만 뽑을 때. 수식(rl/formula.py)이 0.1초쯤에 답하고, 대체로 더 빠른 순서를 낸다
             (비교: rl/planner_check.py, rl/live_check.py. 질럿 5기는 빔이 39프레임 빨랐다)
   beam     그 밖(멀티, 템플러, 덩이나 가스가 바닥남). ExpSim 을 스냅샷으로 초기화해 계층화 빔으로 푼다
-constraints["planner"] = "beam" 이면 늘 빔을 쓴다.
+constraints["planner"] = "beam" 이면 늘 빔을, "formula" 면 책 없이 쓴다. 주지 않으면 "book" (책 → 수식 → 빔).
 건물·일꾼 목표는 빠진 선행 건물만 앞에 붙여 그대로 낸다.
 일꾼 상한: 묶음 계획의 새 일꾼은 기지당 덩이 2배수(16)까지만 (그 이상은 일꾼 목표가 맡는다).
 """
@@ -17,6 +18,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 sys.path.append(str(Path(__file__).resolve().parent.parent.parent / "rl"))
+import book  # noqa: E402
 import formula  # noqa: E402
 import expansion_estimate as ee  # noqa: E402
 from env import Obs  # noqa: E402
@@ -84,6 +86,20 @@ def formula_applies(snap, unit, consts):
             and building_count(snap, "assimilator") <= 1 and all(int(x) > 0 for x in assim.get("left", [])))
 
 
+def plan_book(snap, unit, count, t0, pages=None):
+    """책의 순서대로 와 있으면 나머지를 낸다. 맵이나 시작 자리가 다르거나, 수가 책과 다르거나(사람이 따로 지음), 늦었거나, 자원을 예비해 두었으면 None."""
+    bases, pages = snap.get("bases") or [], book.load() if pages is None else pages
+    if unit not in ("zealot", "dragoon") or not pages or len(bases) != 1 or snap.get("map") != pages["map"] or snap.get("reserve_minerals") or snap.get("reserve_gas"):
+        return None
+    if any(building_count(snap, k) for k in ("citadel", "archives", "forge")):
+        return None
+    made = {k: unit_count(snap, k) for k in ("zealot", "dragoon")}
+    have = [int(snap["state"][4]) + int(bases[0].get("queue", 0)) - 4, *(building_count(snap, k) for k in ("pylon", "gateway", "assimilator", "core")),
+            made["zealot"], made["dragoon"]]
+    got = book.find(pages, f"{bases[0].get('x')},{bases[0].get('y')}", f"{unit[0]}{made[unit] + count}", have, int(snap["frame"]))
+    return got and Plan(got[0], got[1], got[2], "book", time.time() - t0)
+
+
 def plan_formula(snap, unit, count, consts, t0):
     state = formula.resume(consts, snapshot_to_obs(snap))
     end, seq = formula.T(*((count, 0) if unit == "zealot" else (0, count)), consts, 3, state)
@@ -135,7 +151,11 @@ def plan_goal(P, snap, unit, count, constraints=None) -> Plan:
     if unit not in ARMY:
         return Plan([], [], None, f"unknown unit {unit}", time.time() - t0)
     consts = formula.constants()
-    if c.get("planner", "formula") == "formula" and formula_applies(snap, unit, consts):
+    way = c.get("planner", "book")
+    found = plan_book(snap, unit, count, t0) if way == "book" else None
+    if found:
+        return found
+    if way != "beam" and formula_applies(snap, unit, consts):
         return plan_formula(snap, unit, count, consts, t0)
     obs = snapshot_to_obs(snap)
     sim = ee.exp_from_snapshot(P, obs, unit, count)

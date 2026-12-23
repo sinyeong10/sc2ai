@@ -113,9 +113,9 @@ class Goal:
 
 
 class Controller:
-    def __init__(self, client, P, log=print, eventlog=None, beam=800, status_file=None, state_file=None, planner="formula"):
+    def __init__(self, client, P, log=print, eventlog=None, beam=800, status_file=None, state_file=None, planner="book"):
         self.client, self.P, self.log, self.ev, self.beam = client, P, log, eventlog, beam
-        self.planner = planner          # "formula" | "beam" (live/planner.py)
+        self.planner = planner          # "book" | "formula" | "beam" (live/planner.py)
         self.status_file = status_file  # 음성 게이트웨이가 읽어 "지금 뭐 하고 있어?" 에 답하는 상태 파일
         self.state_file = state_file    # 제어 루프 재시작 때 이어 받을 상태 (큐·목표·예비·일꾼 목표)
         self.last_state_key = None

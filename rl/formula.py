@@ -253,7 +253,17 @@ def starts(z, d, p):
 
 def T(z, d, c=None, climbs=6, start=None):
     """start 를 주면(resume) 그 상태에서 z 기, d 기를 더 뽑는다. (가장 빠른 완성 시각, 명령 순서). 출발점 가운데 좋은 climbs 개에서 한 군데씩 고쳐 더 나아지지 않을 때까지 간다."""
-    c = c or constants()
+    seen, best = _search(z, d, c or constants(), climbs, start)
+    return seen[best][0], best
+
+
+def ranked(z, d, c=None, climbs=6, start=None):
+    """T 를 찾으며 계산해 본 순서 가운데 할 수 있는 것을 빠른 순으로."""
+    seen, _ = _search(z, d, c or constants(), climbs, start)
+    return sorted((s for s in seen if seen[s][0] < NEVER), key=lambda s: (seen[s], s))
+
+
+def _search(z, d, c, climbs, start):
     if z + d < 1:
         raise ValueError("유닛이 하나는 있어야 한다")
     seen = {}
@@ -273,7 +283,7 @@ def T(z, d, c=None, climbs=6, start=None):
             s = n
         if best is None or value(s) < value(best):
             best = s
-    return value(best)[0], best
+    return seen, best
 
 
 def text(seq):

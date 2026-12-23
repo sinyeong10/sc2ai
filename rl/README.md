@@ -6,6 +6,7 @@
 - 맵은 `(2)Astral Balance.scm`, 시작 자리는 P1이다.
 - 결과: [docs/스타1-강화학습-결과.md](../docs/스타1-강화학습-결과.md)
 - 학습 없이 수식으로 계산하기: [docs/스타1-생산시각-수식.md](../docs/스타1-생산시각-수식.md)
+- 게임 시작부터의 가장 빠른 순서를 모아 둔 빌드 책: `rl/book.py` → `rl/results/book.json`. 라이브 계획기가 먼저 쓴다
 - 라이브 계획기와 견주기: `rl/planner_check.py`(중간 상태), `rl/live_check.py`(제어 루프 전체, 실시간)
 - 더 빠른 순서가 없음을 확인하기: [docs/스타1-최적증명.md](../docs/스타1-최적증명.md)
 
@@ -111,5 +112,6 @@ python -m venv .venv
 | `algos.py` | 방법 9개 |
 | `train.py` / `verify.py` / `dataset.py` / `report.py` | 학습 / OpenBW 확인 / 데이터 / 표와 그림 |
 | `formula.py` / `formula_check.py` | 수식 T(z, d) / 상수 재기와 OpenBW 점검. 상수는 `formula.json` |
+| `book.py` | 강화학습·증명·수식의 후보를 OpenBW에서 겨뤄 빌드 책을 만들고, 지금 책의 어디쯤인지 찾는다 |
 | `games.py` | 한 판을 돌려 기록하는 함수 |
 | `test_rl.py` | 시험 |
