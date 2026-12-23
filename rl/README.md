@@ -9,6 +9,7 @@
 - 게임 시작부터의 가장 빠른 순서를 모아 둔 빌드 책: `rl/book.py` → `rl/results/book.json`. 라이브 계획기가 먼저 쓴다
 - 라이브 계획기와 견주기: `rl/planner_check.py`(중간 상태), `rl/live_check.py`(제어 루프 전체, 실시간)
 - 더 빠른 순서가 없음을 확인하기: [docs/스타1-최적증명.md](../docs/스타1-최적증명.md)
+- 멀티(기지 1~5개)와 자원 고갈까지 넣은 큰 목표: [docs/스타1-멀티-고갈.md](../docs/스타1-멀티-고갈.md)
 - 게임 중간에서 시작하는 평가와 프로토스의 모든 유닛: [docs/스타1-모든유닛-평가.md](../docs/스타1-모든유닛-평가.md).
   강화학습과 증명은 질럿과 드라군만 다루고, 나머지 유닛은 수식이 계획한다
 
@@ -119,6 +120,8 @@ python -m venv .venv
 | `algos.py` | 방법 9개 |
 | `train.py` / `verify.py` / `dataset.py` / `report.py` | 학습 / OpenBW 확인 / 데이터 / 표와 그림 |
 | `formula.py` / `formula_check.py` | 수식 T(z, d)와 모든 유닛의 `solve` / 상수 재기와 OpenBW 점검. 상수는 `formula.json` |
+| `macro.py` | 멀티(기지 1~5곳)를 포함한 큰 목표의 계획. 수입은 덩이마다의 남은 양으로 계산한다(`bridge/sc1_field.py`). 결과는 `results/macro.jsonl` |
+| `macro_check.py` | 덩이가 마르는 중간 상태에서 이어 가는 계획을 OpenBW에서 확인한다. 시험용 상태 `test_macro_states.json` 도 만든다 |
 | `small_check.py` | 중간 상태에서 질럿과 드라군의 최적을 증명하고 계획기, 시뮬레이터를 견준다 |
 | `unit_check.py` / `unit_states.json` | 유닛 13종의 계획을 OpenBW에서 확인한다 / 견주는 데 쓰는 고정된 상태 |
 | `calibrate_units.py` | 테크 건물까지 가는 시간, 아콘을 합치는 시간, 파일런 둘레의 자리 수를 잰다 |
