@@ -1,0 +1,248 @@
+{
+ "mined": {
+  "games": 106,
+  "mean_error": -0.49,
+  "n": 1248,
+  "sd": 12.25,
+  "skew": 0.17,
+  "ks": 0.076,
+  "limit": 0.038,
+  "within1sd": 0.718,
+  "within2sd": 0.943
+ },
+ "given_order": {
+  "orders": 3707,
+  "mean_error": -26.2,
+  "mean_abs_error": 41.3,
+  "mean_abs_percent": 0.95,
+  "deviation": {
+   "n": 3707,
+   "sd": 47.27,
+   "skew": 2.3,
+   "ks": 0.085,
+   "limit": 0.022,
+   "within1sd": 0.798,
+   "within2sd": 0.965
+  },
+  "within1sd_predicted": 0.501,
+  "within2sd_predicted": 0.877
+ },
+ "T": [
+  {
+   "goal": "d1",
+   "formula": 4280,
+   "sd": 50.4,
+   "openbw_same_order": [
+    4244,
+    4244,
+    4244
+   ],
+   "best_known": 4244,
+   "order": "일꾼×2 파일런 게이트 가스 코어 드라군"
+  },
+  {
+   "goal": "d2",
+   "formula": 4712,
+   "sd": 34.4,
+   "openbw_same_order": [
+    4649,
+    4649,
+    4672
+   ],
+   "best_known": 4591,
+   "order": "일꾼×4 파일런 일꾼 게이트×2 가스 코어 드라군×2"
+  },
+  {
+   "goal": "d3",
+   "formula": 5124,
+   "sd": 28.3,
+   "openbw_same_order": [
+    5101,
+    5127,
+    5107
+   ],
+   "best_known": 5113,
+   "order": "일꾼×4 파일런 일꾼×3 게이트×2 가스 게이트 코어 드라군×3"
+  },
+  {
+   "goal": "z1",
+   "formula": 2828,
+   "sd": 73.1,
+   "openbw_same_order": [
+    2839,
+    2839,
+    2839
+   ],
+   "best_known": 2839,
+   "order": "파일런 게이트 질럿"
+  },
+  {
+   "goal": "z2",
+   "formula": 3430,
+   "sd": 73.1,
+   "openbw_same_order": [
+    3441,
+    3441,
+    3441
+   ],
+   "best_known": 3441,
+   "order": "파일런 게이트 질럿×2"
+  },
+  {
+   "goal": "z2d2",
+   "formula": 4955,
+   "sd": 50.4,
+   "openbw_same_order": [
+    4928,
+    4928,
+    4928
+   ],
+   "best_known": 4920,
+   "order": "일꾼×4 파일런 일꾼 게이트 질럿 코어 가스 게이트 질럿 드라군×2"
+  },
+  {
+   "goal": "z3",
+   "formula": 3650,
+   "sd": 50.4,
+   "openbw_same_order": [
+    3641,
+    3641,
+    3641
+   ],
+   "best_known": 3641,
+   "order": "일꾼×2 파일런 게이트×2 질럿×3"
+  },
+  {
+   "goal": "z4",
+   "formula": 4173,
+   "sd": 34.4,
+   "openbw_same_order": [
+    4119,
+    4119,
+    4119
+   ],
+   "best_known": 4119,
+   "order": "일꾼×5 파일런 게이트×3 질럿×4"
+  },
+  {
+   "goal": "z5",
+   "formula": 4355,
+   "sd": 43.7,
+   "openbw_same_order": [
+    4375,
+    4375,
+    4375
+   ],
+   "best_known": 4336,
+   "order": "일꾼×2 파일런 게이트 일꾼 게이트 질럿×5"
+  },
+  {
+   "goal": "z1d1",
+   "formula": 4369,
+   "sd": 43.7,
+   "openbw_same_order": [
+    4302,
+    4302,
+    4302
+   ],
+   "best_known": null,
+   "order": "일꾼×2 파일런 일꾼 게이트 가스 코어 질럿 드라군"
+  },
+  {
+   "goal": "z2d1",
+   "formula": 4575,
+   "sd": 43.7,
+   "openbw_same_order": [
+    4494,
+    4494,
+    4494
+   ],
+   "best_known": null,
+   "order": "일꾼×3 파일런 게이트 질럿 가스 코어 질럿 드라군"
+  },
+  {
+   "goal": "z1d2",
+   "formula": 4748,
+   "sd": 31.1,
+   "openbw_same_order": [
+    4680,
+    4678,
+    4676
+   ],
+   "best_known": null,
+   "order": "일꾼×4 파일런 일꾼×2 게이트×2 가스 코어 질럿 드라군×2"
+  },
+  {
+   "goal": "z3d1",
+   "formula": 4752,
+   "sd": 38.5,
+   "openbw_same_order": [
+    4739,
+    4739,
+    4739
+   ],
+   "best_known": null,
+   "order": "일꾼×4 파일런 일꾼 게이트×2 코어 가스 질럿×2 드라군 질럿"
+  },
+  {
+   "goal": "z3d2",
+   "formula": 5274,
+   "sd": 26.0,
+   "openbw_same_order": [
+    5319,
+    5342,
+    5287
+   ],
+   "best_known": null,
+   "order": "일꾼×4 파일런 일꾼×3 게이트 일꾼 게이트 파일런 가스 질럿 코어 질럿×2 드라군×2"
+  },
+  {
+   "goal": "d4",
+   "formula": 5464,
+   "sd": 34.4,
+   "openbw_same_order": [
+    5401,
+    5401,
+    5424
+   ],
+   "best_known": null,
+   "order": "일꾼×4 파일런 일꾼 게이트×2 가스 코어 드라군×4"
+  },
+  {
+   "goal": "z6",
+   "formula": 4756,
+   "sd": 28.3,
+   "openbw_same_order": [
+    4734,
+    4732,
+    4729
+   ],
+   "best_known": null,
+   "order": "일꾼×4 파일런 일꾼×2 게이트 일꾼 게이트×2 질럿×3 파일런 질럿×3"
+  },
+  {
+   "goal": "z4d2",
+   "formula": 5465,
+   "sd": 26.0,
+   "openbw_same_order": [
+    5470,
+    5470,
+    5532
+   ],
+   "best_known": null,
+   "order": "일꾼×4 파일런 일꾼×2 게이트 일꾼 게이트 일꾼 질럿 파일런 가스 질럿 코어 질럿×2 드라군×2"
+  },
+  {
+   "goal": "z8",
+   "formula": 5324,
+   "sd": 26.0,
+   "openbw_same_order": [
+    5464,
+    5474,
+    5350
+   ],
+   "best_known": null,
+   "order": "일꾼×4 파일런 일꾼×2 게이트 일꾼 게이트 일꾼 게이트 질럿×2 파일런 질럿×3 파일런 질럿×3"
+  }
+ ]
+}

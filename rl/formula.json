@@ -1,0 +1,57 @@
+{
+ "map": "(2)Astral Balance.scm",
+ "patches": 8,
+ "start_workers": 4,
+ "income": [
+  [
+   4,
+   0.047585
+  ],
+  [
+   4,
+   0.042706
+  ],
+  [
+   8,
+   0.043248
+  ],
+  [
+   8,
+   0.011162
+  ]
+ ],
+ "start_delay": 107.7,
+ "spawn_delay": 122.6,
+ "builder_away": 108.7,
+ "gas_leave": 166.8,
+ "travel": {
+  "pylon": 49.6,
+  "gateway": 67.6,
+  "assimilator": 50.5,
+  "core": 60.4
+ },
+ "build": {
+  "pylon": 521,
+  "gateway": 971,
+  "assimilator": 670,
+  "core": 971
+ },
+ "make": {
+  "zealot": 601,
+  "dragoon": 751
+ },
+ "probe": 301,
+ "latency": 3,
+ "gas_delay": 98.6,
+ "gas_rate": 0.19697,
+ "room": [
+  4,
+  7,
+  9,
+  12,
+  15,
+  15,
+  15
+ ],
+ "sd_minerals": 13.91
+}

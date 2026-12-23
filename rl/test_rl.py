@@ -9,6 +9,7 @@ import sys
 import numpy as np
 
 import algos
+import formula
 from buildenv import ACTIONS, FAIL_FRAMES, INDEX, SCALE, BuildOrderEnv, goal_name, parse_goal, play, tidy
 from games import make_env, one
 
@@ -68,8 +69,26 @@ def test_optimum():
     check("질럿 1기: 빔 탐색 = 전수 탐색 (명령 6개까지)", algos.run("beam", (1, 0), 0, 3000)[0]["best"] == best, best)
 
 
+def test_formula():
+    """수식 T(z, d). 정확도는 formula_check.py 가 OpenBW 로 잰다. 여기서는 식이 뜻대로 움직이는지만 본다."""
+    c = formula.constants()
+    r = [formula.income(n, c) for n in range(33)]
+    gain = [b - a for a, b in zip(r, r[1:])]
+    check("수입: 3배수(24기)를 넘으면 늘지 않고, 2배수를 넘으면 크게 꺾임", max(gain[24:]) < 1e-12 and max(gain[16:24]) < 0.5 * min(gain[:16]))
+    p = formula.Plan(c)
+    check("게이트 없이 질럿, 파일런 없이 게이트는 안 됨", not p.copy().add(3) and not p.copy().add(2) and p.t[0] == -1)
+    check("파일런 하나로 인구 17 을 넘지 못함", formula.end_of((1, 2) + (0,) * 13 + (3,), c) is None and formula.end_of((1, 2) + (0,) * 11 + (3,), c) is not None)
+    # 건설 일꾼이 자리를 비우면 모으는 시각이 늦어진다
+    away = formula.end_of((1, 2, 3), {**c, "builder_away": 0.0})
+    check("이동하는 동안 못 캐는 몫이 들어 있음", formula.end_of((1, 2, 3), c) > away + 10, f"{formula.end_of((1, 2, 3), c) - away:.0f}프레임")
+    check("질럿 1기의 답은 파일런, 게이트, 질럿", formula.T(1, 0, c)[1] == (1, 2, 3))
+    t = {(z, d): formula.T(z, d, c, 3)[0] for z in range(4) for d in range(3) if z + d}
+    check("유닛을 더 뽑으면 더 늦음", all(t[z, d] < t[g] for z, d in t for g in ((z + 1, d), (z, d + 1)) if g in t))
+
+
 if __name__ == "__main__":
     test_env()
+    test_formula()
     test_algos()
     test_optimum()
     print("실패", fails)

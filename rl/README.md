@@ -5,6 +5,7 @@
 - 학습은 경량 시뮬레이터(`sc1-python`), 확인은 OpenBW(`sc1-openbw`)에서 한다.
 - 맵은 `(2)Astral Balance.scm`, 시작 자리는 P1이다.
 - 결과: [docs/스타1-강화학습-결과.md](../docs/스타1-강화학습-결과.md)
+- 학습 없이 수식으로 계산하기: [docs/스타1-생산시각-수식.md](../docs/스타1-생산시각-수식.md)
 
 ## 돌리기
 
@@ -107,5 +108,6 @@ python -m venv .venv
 | `buildenv.py` | 문제 정의: 상태, 가능한 명령, 보상 |
 | `algos.py` | 방법 9개 |
 | `train.py` / `verify.py` / `dataset.py` / `report.py` | 학습 / OpenBW 확인 / 데이터 / 표와 그림 |
+| `formula.py` / `formula_check.py` | 수식 T(z, d) / 상수 재기와 OpenBW 점검. 상수는 `formula.json` |
 | `games.py` | 한 판을 돌려 기록하는 함수 |
 | `test_rl.py` | 시험 |
