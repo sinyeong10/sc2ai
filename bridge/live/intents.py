@@ -4,7 +4,11 @@ from __future__ import annotations
 import dataclasses
 import json
 import re
+import sys
 from pathlib import Path
+
+sys.path.append(str(Path(__file__).resolve().parent.parent))
+from sc1_tech import ACTION, NAME, UNITS  # noqa: E402
 
 UNIT_WORDS = {
     "zealot": ("질럿", "zealot", "zeal", "z"),
@@ -23,16 +27,22 @@ UNIT_WORDS = {
     "up_armor": ("방업", "방어업", "armor", "ua"),
     "up_shields": ("쉴드업", "쉴업", "shields", "us"),
     "archives": ("아카이브", "archives", "arch", "r"),
+    "archon": ("아콘", "archon"), "dark_archon": ("다크아콘", "닥아콘", "darkarchon", "da"),
+    "shuttle": ("셔틀", "shuttle", "sh"), "reaver": ("리버", "reaver", "rv"), "observer": ("옵저버", "옵", "observer", "obs"),
+    "scout": ("스카웃", "스카우트", "scout", "sc"), "corsair": ("커세어", "corsair", "co"), "carrier": ("캐리어", "carrier", "ca"),
+    "arbiter": ("아비터", "arbiter", "ab"),
+    "robotics": ("로보틱스", "로보", "robotics", "robo"), "support_bay": ("서포트베이", "supportbay", "bay"), "observatory": ("옵저버토리", "observatory"),
+    "stargate": ("스타게이트", "stargate", "sg"), "fleet_beacon": ("플릿비콘", "비콘", "fleetbeacon", "beacon"), "tribunal": ("트리뷰널", "tribunal"),
 }
-ARMY = ("zealot", "dragoon", "high_templar", "dark_templar")
-BUILDINGS = ("pylon", "gateway", "nexus", "assimilator", "core", "citadel", "archives", "forge")
+ARMY = tuple(NAME[a] for a in UNITS)
+BUILDINGS = ("pylon", "gateway", "nexus", "assimilator", "core", "citadel", "archives", "forge",
+             "robotics", "support_bay", "observatory", "stargate", "fleet_beacon", "tribunal")
 UPGRADES = ("up_weapons", "up_armor", "up_shields")
-EXEC_ACTION = {"worker": 0, "pylon": 1, "gateway": 2, "zealot": 3, "nexus": 4, "assimilator": 5, "core": 6, "dragoon": 7,
-               "citadel": 10, "archives": 11, "high_templar": 12, "dark_templar": 13, "forge": 14,
-               "up_weapons": 15, "up_armor": 16, "up_shields": 17}
+EXEC_ACTION = {**ACTION, "up_weapons": 15, "up_armor": 16, "up_shields": 17}
 ACTION_UNIT = {v: k for k, v in EXEC_ACTION.items()}
 HUD_LETTER = {0: "W", 1: "P", 2: "G", 3: "Z", 4: "N", 5: "A", 6: "C", 7: "D", 10: "I", 11: "R", 12: "T", 13: "K",
-              14: "F", 15: "+W", 16: "+A", 17: "+S"}
+              14: "F", 15: "+W", 16: "+A", 17: "+S",
+              18: "RF", 19: "SB", 20: "OB", 21: "SG", 22: "FB", 23: "TR", 24: "SH", 25: "RV", 26: "O", 27: "SC", 28: "CO", 29: "CA", 30: "AB", 31: "AR", 32: "DA"}
 
 
 @dataclasses.dataclass

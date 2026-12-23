@@ -8,6 +8,7 @@
     expsim    같은 계획기에서 그 오류를 고친 것
     formula   수식 (rl/formula.py)
     engine    경량 시뮬레이터 + 빔. 명령 20,000개
+    live      라이브 어시스턴트의 차례: 책에 있는 상태면 책, 아니면 수식 (small_check.py 만 쓴다)
 """
 import argparse
 import json
@@ -21,6 +22,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parent / "bridge"), str(HERE.parent / "bridge" / "tools")]
 import algos  # noqa: E402
+import book  # noqa: E402
 import expansion_estimate as ee  # noqa: E402
 import formula  # noqa: E402
 import sc1_sim as ss  # noqa: E402
@@ -66,9 +68,12 @@ def engine(prefix, unit, n, goal, budget=20000):
 def solve(job):
     method, prefix, obs, unit, n, goal = job
     t = time.time()
-    if method == "formula":
+    page = book.find(book.load(), book.TILES[0], f"{'z' if unit == 3 else 'd'}{prefix.count(unit) + n}", [prefix.count(a) for a in book.KINDS], obs.frame) if method == "live" else None
+    if page:
+        end, seq = page[2], page[0]
+    elif method in ("formula", "live"):
         c = formula.constants()
-        end, seq = formula.T(*((n, 0) if unit == 3 else (0, n)), c, 3, formula.resume(c, obs))
+        end, seq = formula.T(*((n, 0) if unit == 3 else (0, n)), c, start=formula.resume(c, obs))
     elif method == "engine":
         end, seq = engine(prefix, unit, n, goal)
     else:

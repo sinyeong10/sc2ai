@@ -19,6 +19,7 @@ import formula
 from buildenv import ACTIONS, FAIL_FRAMES, INDEX, SCALE, BuildOrderEnv, goal_name, parse_goal, play, tidy
 from env import Obs
 from games import make_env, one
+from sc1_tech import NAME, PARTS, UNITS, chain
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "proof"))
 import prove  # noqa: E402
@@ -97,6 +98,37 @@ def test_formula():
     check("유닛을 더 뽑으면 더 늦음", all(t[z, d] < t[g] for z, d in t for g in ((z + 1, d), (z, d + 1)) if g in t))
 
 
+def test_units():
+    """프로토스의 모든 유닛의 계획. 실제로 그렇게 되는지는 unit_check.py 와 bridge/test_sc1_backends.py units 가 OpenBW 로 잰다."""
+    c, bad, plans = formula.constants(), [], {}
+    for a in UNITS:
+        end, seq = plans[a] = formula.solve({a: 1}, c, 1)
+        need = chain([a]) | {1}
+        if not need <= set(seq) or set(seq) - need - {0, a, PARTS.get(a)} or seq.count(a) != 1 or seq[-1] != a or abs(formula.end_of(seq, c) - end) > 0.01:
+            bad.append((NAME[a], formula.text(seq)))
+    check(f"유닛 {len(UNITS)}종: 필요한 건물이 다 있고 쓸모없는 건물은 없음. 처음부터 다시 계산해도 같은 시각", not bad, bad or "")
+    check("선행 건물이 많은 유닛이 더 늦음", plans[3][0] < plans[7][0] < plans[24][0] < plans[25][0] and plans[27][0] < plans[29][0] and plans[12][0] < plans[31][0])
+    fits = lambda n, s: formula.fits(c, n, s)
+    check("파일런 하나: 작은 건물 둘 뒤에는 큰 건물이 하나 더 들어감", [fits(1, s) for s in ("BSSB", "BSSSB", "BBS", "BBSSS", "BSBSS", "SB", "BSSSSS")] == [True, True, True, False, False, True, False])
+    check("파일런이 없으면 못 짓고, 늘면 더 들어감", not fits(0, "B") and fits(2, "BBSSS") and not fits(1, "B" * 5) and fits(2, "B" * 5))
+    p = formula.Plan(c)
+    done = [p.add(a) for a in (0, 0, 0, 1, 2, 5, 6, 18, 20, 21, 28)]
+    check("커세어: 로보틱스와 옵저버토리 뒤에도 파일런 하나로 스타게이트를 지음", all(done) and p.laid == "BSSSB")
+    q = formula.Plan(c)
+    check("템플러 둘이 있어야 아콘", all(q.add(a) for a in (0, 0, 0, 1, 2, 5, 6, 1, 10, 11, 12)) and not q.copy().add(31) and q.add(12) and q.add(31) and not q.copy().add(31) and q.parts[12] == [])
+
+
+def test_checks():
+    """커밋된 점검 결과가 앞뒤가 맞는가."""
+    small = json.loads((prove.ROOT / "rl" / "results" / "small-check.json").read_text(encoding="utf-8"))["rows"]
+    closed = [r for r in small if r["state"] == "closed"]
+    check("증명된 최적보다 빠른 계획은 없고, 증명은 탐색이 다룬 시각 안에 있음",
+          len(closed) >= 30 and all(r["bound"] == r["best"] <= prove.HORIZON and all((r[m]["openbw"] or 1e9) >= r["best"] for m in ("live", "formula", "expsim", "engine")) for r in closed), len(closed))
+    for path in sorted((prove.ROOT / "rl" / "results").glob("unit-check*.json")):
+        rows = json.loads(path.read_text(encoding="utf-8"))["rows"]
+        check(f"{path.name}: 모든 유닛이 있고, 찾은 최고보다 빠른 계획은 없음", {r["unit"] for r in rows} == {NAME[a] for a in UNITS} and all(not r["formula"] or r["formula"] >= r["best"] for r in rows), len(rows))
+
+
 def test_resume():
     """게임 중간의 관측에서 이어 가는 수식과, 라이브 계획기가 그것을 고르는 조건."""
     c, off = formula.constants(), []
@@ -104,6 +136,13 @@ def test_resume():
         o = Obs(r["frame"], r["frame"], r["state"], extra=r["extra"])
         off.append(round(100 * abs(formula.end_of(r["seq"], c, start=formula.resume(c, o)) / r["openbw"] - 1), 1))
     check("중간에서 이어 간 예상 시각이 OpenBW 와 3% 안", max(off) < 3, off)
+    x = {**o.extra, "buildings": {k: {"ready": n, "building": [], "pending": []} for k, n in (("nexus", 1), ("pylon", 1), ("gateway", 2), ("core", 1), ("citadel", 1), ("assimilator", 1))}, "pylons_building": [], "pylons_pending_elapsed": [], "gateways_building": [], "gateways_pending_elapsed": [], "lines": {"gateway": [0, 0], "robotics": [], "stargate": []}}
+    at = lambda **kw: formula.resume(c, Obs(o.frame, o.frame, [*o.state[:3], 17, *o.state[4:]], extra={**x, **kw}))
+    check("지은 순서를 알면 기록보관소가 들어가고, 모르면 자리가 없다고 봄", at(laid="BSSB").add(11) and not at().add(11))
+    making = {**x["lines"], "stargate": [2400]}
+    one = lambda units: formula.solve({3: 1}, c, start=at(lines=making, units=units))[0] - o.frame
+    check("다른 유닛을 만드는 중이어도 그것을 기다리지 않음", one({"arbiter": {"in_production": 1, "last": 2400}}) < 1500, one({"arbiter": {"in_production": 1, "last": 2400}}))
+    check("같은 유닛을 만드는 중이면 그것까지 나와야 끝남", one({"zealot": {"in_production": 1, "last": 2400}}) == 2400)
     o.extra.update(nexus_queue=3, supply_issued=20)
     o.state[2] = 18
     sim = planner.ee.exp_from_snapshot(dict(planner.ee.ss.DEFAULT_PARAMS), o, "zealot", 1)
@@ -111,8 +150,8 @@ def test_resume():
     one_base = {"bases": [{"done": True, "patches": 8}], "buildings": {"nexus": {"ready": 1}, "assimilator": {"ready": 1, "left": [4000]}}}
     two = {"bases": one_base["bases"] * 2, "buildings": {"nexus": {"ready": 2}}}
     dry = {"bases": one_base["bases"], "buildings": {"nexus": {"ready": 1}, "assimilator": {"ready": 1, "left": [0]}}}
-    check("수식은 본진 하나의 질럿·드라군에만 씀", [planner.formula_applies(*x, c) for x in ((one_base, "dragoon"), (two, "zealot"), (dry, "dragoon"), (one_base, "dark_templar"))]
-          == [True, False, False, False])
+    check("수식은 자원이 남은 본진 하나에서만, 모든 유닛에 씀", [planner.formula_applies(*x, c) for x in ((one_base, "dragoon"), (two, "zealot"), (dry, "dragoon"), (one_base, "dark_templar"))]
+          == [True, False, False, True])
 
 
 def test_book():
@@ -130,7 +169,7 @@ def test_book():
     check("다른 맵, 예비 자원, 사람이 지은 건물이면 책을 쓰지 않음", [plan(map="other"), plan(reserve_minerals=100), plan(buildings={**snap["buildings"], "forge": {"ready": 1}}),
           plan(buildings={**snap["buildings"], "gateway": {"ready": 2}})] == [None] * 4)
     c = formula.constants()
-    check("ranked 의 첫째 = T", formula.ranked(3, 0, c, 3)[0] == formula.T(3, 0, c, 3)[1])
+    check("ranked 의 첫째 = T", formula.ranked({3: 3}, c, 3)[0] == formula.T(3, 0, c, 3)[1])
 
 
 def test_proof():
@@ -162,6 +201,8 @@ def test_proof():
 if __name__ == "__main__":
     test_env()
     test_formula()
+    test_units()
+    test_checks()
     test_resume()
     test_book()
     test_proof()

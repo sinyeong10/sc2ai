@@ -104,7 +104,7 @@ def known_orders(name, n, unit, c):
             out += ["".join(map(str, known["best"])), *(q for q, _ in known["finalists"])]
     out += [r["seq"] for r in json.loads((HERE / "results" / "proof.json").read_text(encoding="utf-8")) if r["goal"] == name]
     z, d = (n, 0) if unit == 3 else (0, n)
-    return [tuple(map(int, s)) for s in out] + formula.ranked(z, d, c, 6)[:12]
+    return [tuple(map(int, s)) for s in out] + formula.ranked(formula.goal_of(z, d), c, 6)[:12]
 
 
 def write_page(name, start, jobs, rounds, width, more=()):
@@ -121,7 +121,7 @@ def write_page(name, start, jobs, rounds, width, more=()):
     best = min((s for s, _ in table.got), key=table.rank)
     first, tried = table.rank(best)[0], set()
     for _ in range(rounds):
-        near = [s for b in sorted((s for s, _ in table.got), key=table.rank)[:3] for s in formula.neighbours(b, goal[1]) if (s, CASES[0]) not in table.got]
+        near = [s for b in sorted((s for s, _ in table.got), key=table.rank)[:3] for s in formula.neighbours(b, formula.moves(formula.goal_of(*goal))) if (s, CASES[0]) not in table.got]
         near = sorted((s for s in dict.fromkeys(near) if s not in tried), key=lambda s: (guess(s), len(s)))[:width]
         if not near:
             break

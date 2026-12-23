@@ -38,7 +38,7 @@ def main():
     ap.add_argument("--tick-frames", type=int, default=12)
     ap.add_argument("--beam", type=int, default=800)
     ap.add_argument("--planner", choices=("book", "formula", "beam"), default="book",
-                    help="book: 게임 시작부터 책의 순서대로 온 동안은 책, 본진 하나의 질럿·드라군은 수식, 나머지는 빔. formula: 책 없이. beam: 늘 빔")
+                    help="book: 게임 시작부터 책의 순서대로 온 동안은 책, 본진 하나면 모든 유닛을 수식, 멀티면 빔(질럿·드라군·템플러)이나 최적화 없는 순서. formula: 책 없이. beam: 늘 빔")
     ap.add_argument("--opening", default="0,0,0,0,1", help="게임 초반(프레임<600, 일꾼 4)이면 고정 오프닝. none 이면 없음")
     ap.add_argument("--status-file", default=str(ROOT / "results" / "live_status.json"), help="음성 게이트웨이가 읽는 상태 파일")
     ap.add_argument("--start-goals", default="dragoon:10",

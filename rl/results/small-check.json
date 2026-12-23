@@ -1,0 +1,1802 @@
+{
+"seed": 2026,
+"summary": {
+"states": 47,
+"closed": 44,
+"error": 0,
+"closed_live": {
+"failed": 0,
+"same": 36,
+"of": 44,
+"within_24": 41,
+"late_mean": 4.1,
+"late_max": 41,
+"late_percent": 0.18,
+"seconds_max": 0.15
+},
+"closed_formula": {
+"failed": 0,
+"same": 35,
+"of": 44,
+"within_24": 40,
+"late_mean": 5.4,
+"late_max": 58,
+"late_percent": 0.24,
+"seconds_max": 0.14
+},
+"closed_expsim": {
+"failed": 0,
+"same": 30,
+"of": 44,
+"within_24": 34,
+"late_mean": 19.2,
+"late_max": 243,
+"late_percent": 0.87,
+"seconds_max": 5.82
+},
+"closed_engine": {
+"failed": 0,
+"same": 38,
+"of": 44,
+"within_24": 40,
+"late_mean": 4.9,
+"late_max": 74,
+"late_percent": 0.22,
+"seconds_max": 1.31
+},
+"open_live": {
+"failed": 0,
+"same": 1,
+"of": 2,
+"within_24": 1,
+"late_mean": 28,
+"late_max": 56,
+"late_percent": 0.78,
+"seconds_max": 0.11
+},
+"open_formula": {
+"failed": 0,
+"same": 0,
+"of": 2,
+"within_24": 0,
+"late_mean": 57,
+"late_max": 58,
+"late_percent": 1.58,
+"seconds_max": 0.14
+},
+"open_expsim": {
+"failed": 0,
+"same": 0,
+"of": 2,
+"within_24": 0,
+"late_mean": 232.5,
+"late_max": 409,
+"late_percent": 6.45,
+"seconds_max": 5.15
+},
+"open_engine": {
+"failed": 0,
+"same": 0,
+"of": 2,
+"within_24": 0,
+"late_mean": 73.5,
+"late_max": 91,
+"late_percent": 2.04,
+"seconds_max": 1.27
+},
+"judge_formula": {
+"games": 2482,
+"error_mean": 13.2,
+"error_abs": 31.7,
+"error_sd": 45.9,
+"pairs": 181680,
+"right_percent": 91.5,
+"pick_late_mean": 7.5,
+"pick_late_max": 58
+},
+"judge_engine": {
+"games": 2482,
+"error_mean": -3.7,
+"error_abs": 27.4,
+"error_sd": 40.5,
+"pairs": 181680,
+"right_percent": 95.3,
+"pick_late_mean": 3.9,
+"pick_late_max": 74
+}
+},
+"rows": [
+{
+"kind": "random",
+"prefix": "0001",
+"unit": "zealot",
+"n": 1,
+"from": 968,
+"state": "closed",
+"best": 3140,
+"bound": 3140,
+"games": 29,
+"seq": "00012000003",
+"live": {
+"plan": 3181,
+"openbw": 3140,
+"seq": "23",
+"seconds": 0.03
+},
+"formula": {
+"plan": 3181,
+"openbw": 3140,
+"seq": "23",
+"seconds": 0.02
+},
+"expsim": {
+"plan": 3203,
+"openbw": 3140,
+"seq": "23",
+"seconds": 2.48
+},
+"engine": {
+"plan": 3145,
+"openbw": 3140,
+"seq": "23",
+"seconds": 0.7
+}
+},
+{
+"kind": "random",
+"prefix": "01000000203",
+"unit": "zealot",
+"n": 2,
+"from": 3219,
+"state": "closed",
+"best": 4844,
+"bound": 4844,
+"games": 183,
+"seq": "010000002032200100033",
+"live": {
+"plan": 4859,
+"openbw": 4883,
+"seq": "2313",
+"seconds": 0.08
+},
+"formula": {
+"plan": 4859,
+"openbw": 4883,
+"seq": "2313",
+"seconds": 0.08
+},
+"expsim": {
+"plan": 4864,
+"openbw": 4883,
+"seq": "2133",
+"seconds": 0.72
+},
+"engine": {
+"plan": 4880,
+"openbw": 4883,
+"seq": "2133",
+"seconds": 0.57
+}
+},
+{
+"kind": "random",
+"prefix": "0050102002260",
+"unit": "zealot",
+"n": 3,
+"from": 4469,
+"state": "closed",
+"best": 5914,
+"bound": 5914,
+"games": 1,
+"seq": "0050102002260333",
+"live": {
+"plan": 5965,
+"openbw": 5914,
+"seq": "333",
+"seconds": 0.04
+},
+"formula": {
+"plan": 5965,
+"openbw": 5914,
+"seq": "333",
+"seconds": 0.04
+},
+"expsim": {
+"plan": 5957,
+"openbw": 5914,
+"seq": "333",
+"seconds": 1.29
+},
+"engine": {
+"plan": 6040,
+"openbw": 5914,
+"seq": "333",
+"seconds": 0.61
+}
+},
+{
+"kind": "random",
+"prefix": "000120",
+"unit": "zealot",
+"n": 3,
+"from": 1604,
+"state": "closed",
+"best": 3742,
+"bound": 3742,
+"games": 3,
+"seq": "00012020333",
+"live": {
+"plan": 3743,
+"openbw": 3742,
+"seq": "2333",
+"seconds": 0.05
+},
+"formula": {
+"plan": 3743,
+"openbw": 3742,
+"seq": "2333",
+"seconds": 0.04
+},
+"expsim": {
+"plan": 3737,
+"openbw": 3742,
+"seq": "2333",
+"seconds": 2.28
+},
+"engine": {
+"plan": 3761,
+"openbw": 3742,
+"seq": "2333",
+"seconds": 0.79
+}
+},
+{
+"kind": "random",
+"prefix": "001002003132032",
+"unit": "zealot",
+"n": 1,
+"from": 3752,
+"state": "closed",
+"best": 4714,
+"bound": 4714,
+"games": 4,
+"seq": "00100200313203203",
+"live": {
+"plan": 4712,
+"openbw": 4714,
+"seq": "3",
+"seconds": 0.02
+},
+"formula": {
+"plan": 4712,
+"openbw": 4714,
+"seq": "3",
+"seconds": 0.02
+},
+"expsim": {
+"plan": 4711,
+"openbw": 4714,
+"seq": "3",
+"seconds": 0.11
+},
+"engine": {
+"plan": 4714,
+"openbw": 4714,
+"seq": "3",
+"seconds": 0.4
+}
+},
+{
+"kind": "random",
+"prefix": "0100000265",
+"unit": "dragoon",
+"n": 2,
+"from": 3104,
+"state": "closed",
+"best": 5178,
+"bound": 5178,
+"games": 164,
+"seq": "01000002652000717",
+"live": {
+"plan": 5185,
+"openbw": 5179,
+"seq": "277",
+"seconds": 0.07
+},
+"formula": {
+"plan": 5185,
+"openbw": 5179,
+"seq": "277",
+"seconds": 0.07
+},
+"expsim": {
+"plan": 5031,
+"openbw": 5179,
+"seq": "277",
+"seconds": 1.57
+},
+"engine": {
+"plan": 5170,
+"openbw": 5182,
+"seq": "2000177",
+"seconds": 0.73
+}
+},
+{
+"kind": "random",
+"prefix": "5100",
+"unit": "dragoon",
+"n": 2,
+"from": 2037,
+"state": "closed",
+"best": 6799,
+"bound": 6799,
+"games": 46,
+"seq": "51000000226077",
+"live": {
+"plan": 6857,
+"openbw": 6799,
+"seq": "000022677",
+"seconds": 0.05
+},
+"formula": {
+"plan": 6857,
+"openbw": 6799,
+"seq": "000022677",
+"seconds": 0.05
+},
+"expsim": {
+"plan": 6920,
+"openbw": 6837,
+"seq": "000026277",
+"seconds": 3.67
+},
+"engine": {
+"plan": 6859,
+"openbw": 6848,
+"seq": "00022677",
+"seconds": 1.22
+}
+},
+{
+"kind": "random",
+"prefix": "010233",
+"unit": "zealot",
+"n": 3,
+"from": 2477,
+"state": "closed",
+"best": 4886,
+"bound": 4886,
+"games": 4,
+"seq": "0102332333",
+"live": {
+"plan": 4881,
+"openbw": 4886,
+"seq": "2333",
+"seconds": 0.07
+},
+"formula": {
+"plan": 4881,
+"openbw": 4886,
+"seq": "2333",
+"seconds": 0.07
+},
+"expsim": {
+"plan": 4877,
+"openbw": 4886,
+"seq": "2333",
+"seconds": 3.57
+},
+"engine": {
+"plan": 4872,
+"openbw": 4886,
+"seq": "2333",
+"seconds": 0.97
+}
+},
+{
+"kind": "random",
+"prefix": "123",
+"unit": "zealot",
+"n": 2,
+"from": 2235,
+"state": "closed",
+"best": 4043,
+"bound": 4043,
+"games": 1,
+"seq": "12333",
+"live": {
+"plan": 4039,
+"openbw": 4043,
+"seq": "33",
+"seconds": 0.02
+},
+"formula": {
+"plan": 4039,
+"openbw": 4043,
+"seq": "33",
+"seconds": 0.02
+},
+"expsim": {
+"plan": 4035,
+"openbw": 4043,
+"seq": "33",
+"seconds": 3.3
+},
+"engine": {
+"plan": 4060,
+"openbw": 4043,
+"seq": "33",
+"seconds": 0.86
+}
+},
+{
+"kind": "random",
+"prefix": "01000002",
+"unit": "zealot",
+"n": 1,
+"from": 2080,
+"state": "closed",
+"best": 3707,
+"bound": 3707,
+"games": 61,
+"seq": "01000002000003",
+"live": {
+"plan": 3723,
+"openbw": 3707,
+"seq": "3",
+"seconds": 0.03
+},
+"formula": {
+"plan": 3723,
+"openbw": 3707,
+"seq": "3",
+"seconds": 0.02
+},
+"expsim": {
+"plan": 3725,
+"openbw": 3707,
+"seq": "3",
+"seconds": 1.4
+},
+"engine": {
+"plan": 3720,
+"openbw": 3707,
+"seq": "3",
+"seconds": 0.56
+}
+},
+{
+"kind": "random",
+"prefix": "010023",
+"unit": "zealot",
+"n": 1,
+"from": 2631,
+"state": "closed",
+"best": 3837,
+"bound": 3837,
+"games": 1,
+"seq": "0100233",
+"live": {
+"plan": 3441,
+"openbw": 3837,
+"seq": "3",
+"seconds": 0.0
+},
+"formula": {
+"plan": 3833,
+"openbw": 3837,
+"seq": "3",
+"seconds": 0.02
+},
+"expsim": {
+"plan": 3831,
+"openbw": 3837,
+"seq": "3",
+"seconds": 2.23
+},
+"engine": {
+"plan": 3846,
+"openbw": 3837,
+"seq": "3",
+"seconds": 0.73
+}
+},
+{
+"kind": "random",
+"prefix": "01120233",
+"unit": "zealot",
+"n": 3,
+"from": 3347,
+"state": "closed",
+"best": 5001,
+"bound": 5001,
+"games": 3,
+"seq": "01120233333",
+"live": {
+"plan": 5024,
+"openbw": 5001,
+"seq": "333",
+"seconds": 0.03
+},
+"formula": {
+"plan": 5024,
+"openbw": 5001,
+"seq": "333",
+"seconds": 0.02
+},
+"expsim": {
+"plan": 5046,
+"openbw": 5001,
+"seq": "333",
+"seconds": 2.78
+},
+"engine": {
+"plan": 4985,
+"openbw": 5001,
+"seq": "333",
+"seconds": 0.71
+}
+},
+{
+"kind": "random",
+"prefix": "012600050",
+"unit": "dragoon",
+"n": 1,
+"from": 3383,
+"state": "closed",
+"best": 5028,
+"bound": 5028,
+"games": 12,
+"seq": "012600050017",
+"live": {
+"plan": 5011,
+"openbw": 5038,
+"seq": "7",
+"seconds": 0.02
+},
+"formula": {
+"plan": 5011,
+"openbw": 5038,
+"seq": "7",
+"seconds": 0.02
+},
+"expsim": {
+"plan": 4894,
+"openbw": 5038,
+"seq": "7",
+"seconds": 1.77
+},
+"engine": {
+"plan": 5047,
+"openbw": 5038,
+"seq": "7",
+"seconds": 0.67
+}
+},
+{
+"kind": "random",
+"prefix": "50001002010002",
+"unit": "dragoon",
+"n": 1,
+"from": 4390,
+"state": "closed",
+"best": 6623,
+"bound": 6623,
+"games": 38,
+"seq": "5000100201000260000007",
+"live": {
+"plan": 6665,
+"openbw": 6623,
+"seq": "67",
+"seconds": 0.02
+},
+"formula": {
+"plan": 6665,
+"openbw": 6623,
+"seq": "67",
+"seconds": 0.03
+},
+"expsim": {
+"plan": 6705,
+"openbw": 6623,
+"seq": "67",
+"seconds": 0.18
+},
+"engine": {
+"plan": 6729,
+"openbw": 6623,
+"seq": "67",
+"seconds": 0.66
+}
+},
+{
+"kind": "random",
+"prefix": "5010102",
+"unit": "dragoon",
+"n": 2,
+"from": 3678,
+"state": "closed",
+"best": 7241,
+"bound": 7241,
+"games": 19,
+"seq": "50101026077",
+"live": {
+"plan": 7293,
+"openbw": 7241,
+"seq": "677",
+"seconds": 0.03
+},
+"formula": {
+"plan": 7293,
+"openbw": 7241,
+"seq": "677",
+"seconds": 0.03
+},
+"expsim": {
+"plan": 7353,
+"openbw": 7241,
+"seq": "677",
+"seconds": 2.23
+},
+"engine": {
+"plan": 7311,
+"openbw": 7241,
+"seq": "677",
+"seconds": 0.91
+}
+},
+{
+"kind": "random",
+"prefix": "000",
+"unit": "zealot",
+"n": 1,
+"from": 564,
+"state": "closed",
+"best": 3140,
+"bound": 3140,
+"games": 29,
+"seq": "00012000003",
+"live": {
+"plan": 3161,
+"openbw": 3140,
+"seq": "123",
+"seconds": 0.03
+},
+"formula": {
+"plan": 3161,
+"openbw": 3140,
+"seq": "123",
+"seconds": 0.03
+},
+"expsim": {
+"plan": 3186,
+"openbw": 3140,
+"seq": "123",
+"seconds": 2.79
+},
+"engine": {
+"plan": 3145,
+"openbw": 3140,
+"seq": "123",
+"seconds": 0.66
+}
+},
+{
+"kind": "random",
+"prefix": "51000206",
+"unit": "dragoon",
+"n": 2,
+"from": 4596,
+"state": "closed",
+"best": 7118,
+"bound": 7118,
+"games": 9,
+"seq": "510002060077",
+"live": {
+"plan": 7106,
+"openbw": 7159,
+"seq": "277",
+"seconds": 0.03
+},
+"formula": {
+"plan": 7106,
+"openbw": 7159,
+"seq": "277",
+"seconds": 0.02
+},
+"expsim": {
+"plan": 7146,
+"openbw": 7118,
+"seq": "77",
+"seconds": 2.09
+},
+"engine": {
+"plan": 7158,
+"openbw": 7159,
+"seq": "277",
+"seconds": 0.82
+}
+},
+{
+"kind": "random",
+"prefix": "1020",
+"unit": "dragoon",
+"n": 1,
+"from": 1593,
+"state": "closed",
+"best": 4659,
+"bound": 4659,
+"games": 26,
+"seq": "10205607",
+"live": {
+"plan": 4244,
+"openbw": 4659,
+"seq": "567",
+"seconds": 0.0
+},
+"formula": {
+"plan": 4534,
+"openbw": 4659,
+"seq": "567",
+"seconds": 0.02
+},
+"expsim": {
+"plan": 4500,
+"openbw": 4664,
+"seq": "657",
+"seconds": 5.82
+},
+"engine": {
+"plan": 4585,
+"openbw": 4659,
+"seq": "567",
+"seconds": 1.15
+}
+},
+{
+"kind": "random",
+"prefix": "102",
+"unit": "zealot",
+"n": 3,
+"from": 1417,
+"state": "closed",
+"best": 3928,
+"bound": 3928,
+"games": 9,
+"seq": "10202333",
+"live": {
+"plan": 3954,
+"openbw": 3928,
+"seq": "02333",
+"seconds": 0.03
+},
+"formula": {
+"plan": 3954,
+"openbw": 3928,
+"seq": "02333",
+"seconds": 0.02
+},
+"expsim": {
+"plan": 4019,
+"openbw": 3928,
+"seq": "02333",
+"seconds": 3.13
+},
+"engine": {
+"plan": 3943,
+"openbw": 3928,
+"seq": "02333",
+"seconds": 0.87
+}
+},
+{
+"kind": "random",
+"prefix": "10232003100",
+"unit": "zealot",
+"n": 2,
+"from": 3992,
+"state": "closed",
+"best": 5192,
+"bound": 5192,
+"games": 2,
+"seq": "1023200310033",
+"live": {
+"plan": 5184,
+"openbw": 5192,
+"seq": "33",
+"seconds": 0.01
+},
+"formula": {
+"plan": 5184,
+"openbw": 5192,
+"seq": "33",
+"seconds": 0.02
+},
+"expsim": {
+"plan": 5169,
+"openbw": 5192,
+"seq": "33",
+"seconds": 0.8
+},
+"engine": {
+"plan": 5180,
+"openbw": 5192,
+"seq": "33",
+"seconds": 0.62
+}
+},
+{
+"kind": "random",
+"prefix": "0001232033",
+"unit": "zealot",
+"n": 3,
+"from": 3590,
+"state": "closed",
+"best": 4946,
+"bound": 4946,
+"games": 2,
+"seq": "00012320331333",
+"live": {
+"plan": 4945,
+"openbw": 4946,
+"seq": "3133",
+"seconds": 0.03
+},
+"formula": {
+"plan": 4945,
+"openbw": 4946,
+"seq": "3133",
+"seconds": 0.03
+},
+"expsim": {
+"plan": 4941,
+"openbw": 4946,
+"seq": "1333",
+"seconds": 2.66
+},
+"engine": {
+"plan": 4951,
+"openbw": 4946,
+"seq": "3133",
+"seconds": 0.66
+}
+},
+{
+"kind": "random",
+"prefix": "51002320202",
+"unit": "dragoon",
+"n": 2,
+"from": 7349,
+"state": "far",
+"best": 10478,
+"bound": 7500,
+"games": 2,
+"seq": "510023202021677",
+"live": {
+"plan": 10497,
+"openbw": 10478,
+"seq": "1677",
+"seconds": 0.01
+},
+"formula": {
+"plan": 10497,
+"openbw": 10478,
+"seq": "1677",
+"seconds": 0.03
+},
+"expsim": {
+"plan": 10163,
+"openbw": null,
+"seq": "0677",
+"seconds": 2.79
+},
+"engine": {
+"plan": 10435,
+"openbw": 10478,
+"seq": "1677",
+"seconds": 0.74
+}
+},
+{
+"kind": "random",
+"prefix": "122230000010",
+"unit": "zealot",
+"n": 1,
+"from": 5064,
+"state": "closed",
+"best": 5958,
+"bound": 5958,
+"games": 1,
+"seq": "1222300000103",
+"live": {
+"plan": 5953,
+"openbw": 5958,
+"seq": "3",
+"seconds": 0.02
+},
+"formula": {
+"plan": 5953,
+"openbw": 5958,
+"seq": "3",
+"seconds": 0.02
+},
+"expsim": {
+"plan": 5941,
+"openbw": 5958,
+"seq": "3",
+"seconds": 0.19
+},
+"engine": {
+"plan": 5949,
+"openbw": 5958,
+"seq": "3",
+"seconds": 0.43
+}
+},
+{
+"kind": "book",
+"prefix": "0010223",
+"unit": "dragoon",
+"n": 2,
+"from": 2524,
+"state": "closed",
+"best": 5095,
+"bound": 5095,
+"games": 17,
+"seq": "001022305677",
+"live": {
+"plan": 5149,
+"openbw": 5095,
+"seq": "05677",
+"seconds": 0.1
+},
+"formula": {
+"plan": 5149,
+"openbw": 5095,
+"seq": "05677",
+"seconds": 0.1
+},
+"expsim": {
+"plan": 5227,
+"openbw": 5338,
+"seq": "6577",
+"seconds": 4.65
+},
+"engine": {
+"plan": 5104,
+"openbw": 5095,
+"seq": "05677",
+"seconds": 1.11
+}
+},
+{
+"kind": "book",
+"prefix": "0010223",
+"unit": "zealot",
+"n": 1,
+"from": 2524,
+"state": "closed",
+"best": 3608,
+"bound": 3608,
+"games": 6,
+"seq": "0010223003",
+"live": {
+"plan": 3606,
+"openbw": 3608,
+"seq": "3",
+"seconds": 0.02
+},
+"formula": {
+"plan": 3606,
+"openbw": 3608,
+"seq": "3",
+"seconds": 0.02
+},
+"expsim": {
+"plan": 3605,
+"openbw": 3608,
+"seq": "3",
+"seconds": 2.27
+},
+"engine": {
+"plan": 3603,
+"openbw": 3608,
+"seq": "3",
+"seconds": 0.65
+}
+},
+{
+"kind": "book",
+"prefix": "12003",
+"unit": "dragoon",
+"n": 1,
+"from": 2235,
+"state": "closed",
+"best": 5107,
+"bound": 5107,
+"games": 13,
+"seq": "12003567",
+"live": {
+"plan": 5140,
+"openbw": 5107,
+"seq": "567",
+"seconds": 0.04
+},
+"formula": {
+"plan": 5140,
+"openbw": 5107,
+"seq": "567",
+"seconds": 0.03
+},
+"expsim": {
+"plan": 5103,
+"openbw": 5235,
+"seq": "657",
+"seconds": 5.41
+},
+"engine": {
+"plan": 5105,
+"openbw": 5107,
+"seq": "567",
+"seconds": 1.18
+}
+},
+{
+"kind": "book",
+"prefix": "1200",
+"unit": "zealot",
+"n": 2,
+"from": 1782,
+"state": "closed",
+"best": 3441,
+"bound": 3441,
+"games": 2,
+"seq": "1200303",
+"live": {
+"plan": 3441,
+"openbw": 3441,
+"seq": "303",
+"seconds": 0.0
+},
+"formula": {
+"plan": 3442,
+"openbw": 3441,
+"seq": "33",
+"seconds": 0.02
+},
+"expsim": {
+"plan": 3436,
+"openbw": 3441,
+"seq": "33",
+"seconds": 2.8
+},
+"engine": {
+"plan": 3458,
+"openbw": 3441,
+"seq": "33",
+"seconds": 0.81
+}
+},
+{
+"kind": "book",
+"prefix": "000",
+"unit": "dragoon",
+"n": 2,
+"from": 564,
+"state": "closed",
+"best": 4591,
+"bound": 4591,
+"games": 147,
+"seq": "00001225677",
+"live": {
+"plan": 4642,
+"openbw": 4591,
+"seq": "01225677",
+"seconds": 0.0
+},
+"formula": {
+"plan": 4668,
+"openbw": 4649,
+"seq": "010225677",
+"seconds": 0.13
+},
+"expsim": {
+"plan": 4790,
+"openbw": 4733,
+"seq": "10265277",
+"seconds": 5.48
+},
+"engine": {
+"plan": 4589,
+"openbw": 4591,
+"seq": "01225677",
+"seconds": 1.13
+}
+},
+{
+"kind": "book",
+"prefix": "00001002",
+"unit": "zealot",
+"n": 3,
+"from": 1884,
+"state": "closed",
+"best": 4130,
+"bound": 4130,
+"games": 60,
+"seq": "000010020021333",
+"live": {
+"plan": 4129,
+"openbw": 4130,
+"seq": "2333",
+"seconds": 0.07
+},
+"formula": {
+"plan": 4129,
+"openbw": 4130,
+"seq": "2333",
+"seconds": 0.08
+},
+"expsim": {
+"plan": 4129,
+"openbw": 4130,
+"seq": "2333",
+"seconds": 1.66
+},
+"engine": {
+"plan": 4124,
+"openbw": 4130,
+"seq": "2333",
+"seconds": 0.73
+}
+},
+{
+"kind": "book",
+"prefix": "0000100200202331",
+"unit": "dragoon",
+"n": 2,
+"from": 3513,
+"state": "closed",
+"best": 5732,
+"bound": 5732,
+"games": 60,
+"seq": "000010020020233156000077",
+"live": {
+"plan": 5759,
+"openbw": 5732,
+"seq": "5677",
+"seconds": 0.15
+},
+"formula": {
+"plan": 5759,
+"openbw": 5732,
+"seq": "5677",
+"seconds": 0.13
+},
+"expsim": {
+"plan": 5865,
+"openbw": 5732,
+"seq": "5677",
+"seconds": 1.26
+},
+"engine": {
+"plan": 5748,
+"openbw": 5732,
+"seq": "5677",
+"seconds": 0.65
+}
+},
+{
+"kind": "book",
+"prefix": "0000100202",
+"unit": "dragoon",
+"n": 1,
+"from": 2332,
+"state": "closed",
+"best": 4756,
+"bound": 4756,
+"games": 78,
+"seq": "00001002025600007",
+"live": {
+"plan": 4740,
+"openbw": 4756,
+"seq": "567",
+"seconds": 0.08
+},
+"formula": {
+"plan": 4740,
+"openbw": 4756,
+"seq": "567",
+"seconds": 0.07
+},
+"expsim": {
+"plan": 4726,
+"openbw": 4815,
+"seq": "657",
+"seconds": 2.71
+},
+"engine": {
+"plan": 4736,
+"openbw": 4756,
+"seq": "567",
+"seconds": 0.87
+}
+},
+{
+"kind": "book",
+"prefix": "000010020000025",
+"unit": "zealot",
+"n": 1,
+"from": 2970,
+"state": "closed",
+"best": 3773,
+"bound": 3773,
+"games": 1,
+"seq": "0000100200000253",
+"live": {
+"plan": 3762,
+"openbw": 3773,
+"seq": "3",
+"seconds": 0.03
+},
+"formula": {
+"plan": 3762,
+"openbw": 3773,
+"seq": "3",
+"seconds": 0.03
+},
+"expsim": {
+"plan": 3782,
+"openbw": 3773,
+"seq": "3",
+"seconds": 0.02
+},
+"engine": {
+"plan": 3770,
+"openbw": 3773,
+"seq": "3",
+"seconds": 0.35
+}
+},
+{
+"kind": "book",
+"prefix": "000010225",
+"unit": "dragoon",
+"n": 1,
+"from": 2380,
+"state": "closed",
+"best": 4648,
+"bound": 4648,
+"games": 13,
+"seq": "000010225600007",
+"live": {
+"plan": 4672,
+"openbw": 4648,
+"seq": "67",
+"seconds": 0.06
+},
+"formula": {
+"plan": 4672,
+"openbw": 4648,
+"seq": "67",
+"seconds": 0.05
+},
+"expsim": {
+"plan": 4702,
+"openbw": 4648,
+"seq": "67",
+"seconds": 2.68
+},
+"engine": {
+"plan": 4628,
+"openbw": 4648,
+"seq": "67",
+"seconds": 0.79
+}
+},
+{
+"kind": "book",
+"prefix": "000010020020233",
+"unit": "zealot",
+"n": 1,
+"from": 3512,
+"state": "closed",
+"best": 4683,
+"bound": 4683,
+"games": 3,
+"seq": "0000100200202331113",
+"live": {
+"plan": 4687,
+"openbw": 4683,
+"seq": "13",
+"seconds": 0.02
+},
+"formula": {
+"plan": 4687,
+"openbw": 4683,
+"seq": "13",
+"seconds": 0.02
+},
+"expsim": {
+"plan": 4702,
+"openbw": 4683,
+"seq": "13",
+"seconds": 0.05
+},
+"engine": {
+"plan": 4688,
+"openbw": 4683,
+"seq": "13",
+"seconds": 0.42
+}
+},
+{
+"kind": "book",
+"prefix": "0000100202231",
+"unit": "dragoon",
+"n": 2,
+"from": 3097,
+"state": "closed",
+"best": 5511,
+"bound": 5511,
+"games": 23,
+"seq": "00001002022315600077",
+"live": {
+"plan": 5506,
+"openbw": 5511,
+"seq": "5677",
+"seconds": 0.05
+},
+"formula": {
+"plan": 5506,
+"openbw": 5511,
+"seq": "5677",
+"seconds": 0.04
+},
+"expsim": {
+"plan": 5606,
+"openbw": 5511,
+"seq": "5677",
+"seconds": 1.94
+},
+"engine": {
+"plan": 5538,
+"openbw": 5511,
+"seq": "5677",
+"seconds": 0.73
+}
+},
+{
+"kind": "book",
+"prefix": "0010223333",
+"unit": "dragoon",
+"n": 2,
+"from": 3206,
+"state": "closed",
+"best": 6242,
+"bound": 6242,
+"games": 57,
+"seq": "001022333365177",
+"live": {
+"plan": 6231,
+"openbw": 6242,
+"seq": "65177",
+"seconds": 0.13
+},
+"formula": {
+"plan": 6231,
+"openbw": 6242,
+"seq": "65177",
+"seconds": 0.14
+},
+"expsim": {
+"plan": 6302,
+"openbw": 6286,
+"seq": "065177",
+"seconds": 5.77
+},
+"engine": {
+"plan": 6312,
+"openbw": 6316,
+"seq": "015677",
+"seconds": 1.02
+}
+},
+{
+"kind": "book",
+"prefix": "00102",
+"unit": "dragoon",
+"n": 2,
+"from": 1496,
+"state": "closed",
+"best": 4757,
+"bound": 4757,
+"games": 101,
+"seq": "001020256077",
+"live": {
+"plan": 4749,
+"openbw": 4783,
+"seq": "65277",
+"seconds": 0.08
+},
+"formula": {
+"plan": 4749,
+"openbw": 4783,
+"seq": "65277",
+"seconds": 0.07
+},
+"expsim": {
+"plan": 4843,
+"openbw": 4792,
+"seq": "065277",
+"seconds": 4.94
+},
+"engine": {
+"plan": 4779,
+"openbw": 4757,
+"seq": "025677",
+"seconds": 1.19
+}
+},
+{
+"kind": "book",
+"prefix": "12",
+"unit": "zealot",
+"n": 1,
+"from": 1200,
+"state": "closed",
+"best": 2839,
+"bound": 2839,
+"games": 4,
+"seq": "12003",
+"live": {
+"plan": 2839,
+"openbw": 2839,
+"seq": "003",
+"seconds": 0.0
+},
+"formula": {
+"plan": 2843,
+"openbw": 2839,
+"seq": "3",
+"seconds": 0.01
+},
+"expsim": {
+"plan": 2845,
+"openbw": 2839,
+"seq": "3",
+"seconds": 3.9
+},
+"engine": {
+"plan": 2856,
+"openbw": 2839,
+"seq": "3",
+"seconds": 0.84
+}
+},
+{
+"kind": "book",
+"prefix": "0000100",
+"unit": "dragoon",
+"n": 1,
+"from": 1709,
+"state": "open",
+"best": 4695,
+"bound": 4694,
+"games": 583,
+"seq": "0000100200056007",
+"live": {
+"plan": 4711,
+"openbw": 4751,
+"seq": "2567",
+"seconds": 0.11
+},
+"formula": {
+"plan": 4711,
+"openbw": 4751,
+"seq": "2567",
+"seconds": 0.12
+},
+"expsim": {
+"plan": 4735,
+"openbw": 4751,
+"seq": "2567",
+"seconds": 3.26
+},
+"engine": {
+"plan": 4686,
+"openbw": 4751,
+"seq": "2567",
+"seconds": 0.99
+}
+},
+{
+"kind": "book",
+"prefix": "120",
+"unit": "dragoon",
+"n": 2,
+"from": 1463,
+"state": "closed",
+"best": 5311,
+"bound": 5311,
+"games": 149,
+"seq": "12000025677",
+"live": {
+"plan": 5332,
+"openbw": 5334,
+"seq": "0065277",
+"seconds": 0.07
+},
+"formula": {
+"plan": 5332,
+"openbw": 5334,
+"seq": "0065277",
+"seconds": 0.07
+},
+"expsim": {
+"plan": 5400,
+"openbw": 5353,
+"seq": "00065277",
+"seconds": 5.65
+},
+"engine": {
+"plan": 5303,
+"openbw": 5311,
+"seq": "00025677",
+"seconds": 1.31
+}
+},
+{
+"kind": "book",
+"prefix": "000010020223331",
+"unit": "zealot",
+"n": 2,
+"from": 3511,
+"state": "closed",
+"best": 4680,
+"bound": 4680,
+"games": 2,
+"seq": "00001002022333133",
+"live": {
+"plan": 4687,
+"openbw": 4680,
+"seq": "33",
+"seconds": 0.05
+},
+"formula": {
+"plan": 4687,
+"openbw": 4680,
+"seq": "33",
+"seconds": 0.05
+},
+"expsim": {
+"plan": 4702,
+"openbw": 4680,
+"seq": "33",
+"seconds": 1.29
+},
+"engine": {
+"plan": 4687,
+"openbw": 4680,
+"seq": "33",
+"seconds": 0.58
+}
+},
+{
+"kind": "book",
+"prefix": "00",
+"unit": "dragoon",
+"n": 2,
+"from": 368,
+"state": "open",
+"best": 4591,
+"bound": 4252,
+"games": 176,
+"seq": "00001225677",
+"live": {
+"plan": 4642,
+"openbw": 4591,
+"seq": "001225677",
+"seconds": 0.0
+},
+"formula": {
+"plan": 4674,
+"openbw": 4649,
+"seq": "0010225677",
+"seconds": 0.14
+},
+"expsim": {
+"plan": 4991,
+"openbw": 5000,
+"seq": "01226577",
+"seconds": 5.15
+},
+"engine": {
+"plan": 4700,
+"openbw": 4682,
+"seq": "012025677",
+"seconds": 1.27
+}
+},
+{
+"kind": "book",
+"prefix": "12",
+"unit": "dragoon",
+"n": 2,
+"from": 1200,
+"state": "closed",
+"best": 5311,
+"bound": 5311,
+"games": 164,
+"seq": "12000025677",
+"live": {
+"plan": 5392,
+"openbw": 5334,
+"seq": "00065277",
+"seconds": 0.08
+},
+"formula": {
+"plan": 5392,
+"openbw": 5334,
+"seq": "00065277",
+"seconds": 0.08
+},
+"expsim": {
+"plan": 5440,
+"openbw": 5353,
+"seq": "000065277",
+"seconds": 5.28
+},
+"engine": {
+"plan": 5303,
+"openbw": 5311,
+"seq": "000025677",
+"seconds": 1.28
+}
+},
+{
+"kind": "book",
+"prefix": "000010020020",
+"unit": "zealot",
+"n": 2,
+"from": 2562,
+"state": "closed",
+"best": 4116,
+"bound": 4116,
+"games": 68,
+"seq": "000010020020010033",
+"live": {
+"plan": 4114,
+"openbw": 4116,
+"seq": "33",
+"seconds": 0.05
+},
+"formula": {
+"plan": 4114,
+"openbw": 4116,
+"seq": "33",
+"seconds": 0.03
+},
+"expsim": {
+"plan": 4113,
+"openbw": 4116,
+"seq": "33",
+"seconds": 0.58
+},
+"engine": {
+"plan": 4115,
+"openbw": 4116,
+"seq": "33",
+"seconds": 0.54
+}
+},
+{
+"kind": "book",
+"prefix": "000",
+"unit": "dragoon",
+"n": 1,
+"from": 564,
+"state": "closed",
+"best": 4289,
+"bound": 4289,
+"games": 24,
+"seq": "000120560007",
+"live": {
+"plan": 4342,
+"openbw": 4306,
+"seq": "12567",
+"seconds": 0.09
+},
+"formula": {
+"plan": 4342,
+"openbw": 4306,
+"seq": "12567",
+"seconds": 0.07
+},
+"expsim": {
+"plan": 4386,
+"openbw": 4306,
+"seq": "12567",
+"seconds": 4.29
+},
+"engine": {
+"plan": 4324,
+"openbw": 4289,
+"seq": "120567",
+"seconds": 1.27
+}
+},
+{
+"kind": "book",
+"prefix": "000010020",
+"unit": "zealot",
+"n": 1,
+"from": 1957,
+"state": "closed",
+"best": 3528,
+"bound": 3528,
+"games": 49,
+"seq": "000010020000013",
+"live": {
+"plan": 3529,
+"openbw": 3528,
+"seq": "3",
+"seconds": 0.03
+},
+"formula": {
+"plan": 3529,
+"openbw": 3528,
+"seq": "3",
+"seconds": 0.02
+},
+"expsim": {
+"plan": 3525,
+"openbw": 3528,
+"seq": "3",
+"seconds": 1.04
+},
+"engine": {
+"plan": 3522,
+"openbw": 3528,
+"seq": "3",
+"seconds": 0.58
+}
+},
+{
+"kind": "book",
+"prefix": "000010002",
+"unit": "zealot",
+"n": 3,
+"from": 1957,
+"state": "closed",
+"best": 4186,
+"bound": 4186,
+"games": 37,
+"seq": "0000100020210333",
+"live": {
+"plan": 4202,
+"openbw": 4186,
+"seq": "2333",
+"seconds": 0.08
+},
+"formula": {
+"plan": 4202,
+"openbw": 4186,
+"seq": "2333",
+"seconds": 0.08
+},
+"expsim": {
+"plan": 4202,
+"openbw": 4186,
+"seq": "2333",
+"seconds": 1.27
+},
+"engine": {
+"plan": 4189,
+"openbw": 4186,
+"seq": "2333",
+"seconds": 0.71
+}
+}
+]
+}

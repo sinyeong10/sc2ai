@@ -28,7 +28,15 @@
   "pylon": 49.6,
   "gateway": 67.6,
   "assimilator": 50.5,
-  "core": 60.4
+  "core": 60.4,
+  "citadel": 69.2,
+  "archives": 80.4,
+  "support_bay": 92,
+  "observatory": 87.9,
+  "fleet_beacon": 78.8,
+  "tribunal": 86.7,
+  "robotics": 75.3,
+  "stargate": 69.7
  },
  "build": {
   "pylon": 521,
@@ -36,10 +44,7 @@
   "assimilator": 670,
   "core": 971
  },
- "make": {
-  "zealot": 601,
-  "dragoon": 751
- },
+ "merge": 338,
  "probe": 301,
  "latency": 3,
  "gas_delay": 98.6,
@@ -53,5 +58,56 @@
   15,
   15
  ],
- "sd_minerals": 13.91
+ "sd_minerals": 13.91,
+ "rooms": [
+  [
+   5,
+   4,
+   4,
+   4
+  ],
+  [
+   14,
+   13,
+   12,
+   9,
+   9,
+   9,
+   9
+  ],
+  [
+   16,
+   15,
+   14,
+   11,
+   11,
+   11,
+   10,
+   10,
+   10
+  ],
+  [
+   16,
+   16,
+   16,
+   16,
+   16,
+   16,
+   16,
+   16,
+   16
+  ]
+ ],
+ "room_orders": [
+  "BBBB",
+  "BBBS",
+  "BBSB",
+  "BBSS",
+  "BSBB",
+  "BSBS",
+  "BSSB",
+  "BSSBS",
+  "BSSSB",
+  "BSSSS"
+ ]
 }

@@ -24,11 +24,11 @@ import time
 
 from live.intents import ARMY, BUILDINGS, UPGRADES, EXEC_ACTION, ACTION_UNIT, HUD_LETTER, Intent, parse_text
 from live.planner import Plan, building_count, plan_goal, unit_count
+from sc1_tech import MINERALS, SUPPLY
 
-UNIT_KEY = {"nexus": "nexus", "pylon": "pylon", "gateway": "gateway", "assimilator": "assimilator", "core": "core", "citadel": "citadel",
-            "archives": "archives", "forge": "forge"}
+UNIT_KEY = {k: k for k in BUILDINGS}
 UPGRADE_KEY = {"up_weapons": "weapons", "up_armor": "armor", "up_shields": "shields"}
-COST = {0: 50, 1: 100, 2: 150, 3: 100, 4: 400, 5: 100, 6: 200, 7: 125, 10: 150, 11: 150, 12: 50, 13: 125, 14: 150, 15: 100, 16: 100, 17: 150}
+COST = {**MINERALS, 15: 100, 16: 100, 17: 150}      # 빠진 명령이 있으면 그 값을 0 으로 보고 돈을 딴 데 쓴다 (2026-12-23, 스타게이트)
 REPLAN_PERIOD = 600        # 프레임. 주기적 재검증 (사람의 변경·자원 편차를 흡수)
 LATE_FRAMES = 300          # 예상보다 이만큼 늦으면 편차
 HORIZON = 8                # 큰 병력 목표는 이만큼씩 나눠 계획한다 (질럿 50기를 한 번에 풀면 계산이 20초 걸려 재계획 고리가 생겼다)
@@ -392,6 +392,11 @@ class Controller:
         held = sum(COST.get(r["action"], 0) for r in queued)
         avail = int(snap["minerals"]) - int(snap["reserved_minerals"]) - held
         if avail < 50 or sum(int(b.get("queue", 0)) for b in bases) >= 2 * ready_bases:
+            return
+        # 기다리는 유닛이 쓸 인구도 남긴다. 계획은 파일런을 딱 맞게 넣으므로 일꾼 하나가 더 들어가면 뒤 유닛이 막힌다
+        room = int(snap["supply_total"]) + 8 * (sum(r["action"] == 1 for r in queued) + building_count(snap, "pylon") - int(snap["buildings"]["pylon"]["ready"]))
+        wanted = sum(SUPPLY.get(r["action"], 0) for r in queued)
+        if wanted and int(snap["supply_in_use"]) + 1 + wanted > room:
             return
         if int(snap["supply_in_use"]) + 1 > int(snap["supply_total"]):
             if int(snap["supply_total"]) >= 200 or building_count(snap, "pylon") > building_count(snap, "pylon", include_pending=False) or len((snap["buildings"]["pylon"]).get("building", [])):

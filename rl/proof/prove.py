@@ -30,6 +30,7 @@ RECORDS = ROOT / "build-openbw" / "records"
 PROBE, BUILDINGS = 64, {156: 1, 160: 2, 157: 5, 164: 6}
 RESET_PHASE = 9          # 명령 타이머가 다시 매겨지는 프레임: 150 으로 나눈 나머지
 SEEDS = (12345, 1, 2)
+HORIZON = 7500           # search.cpp 는 이 프레임까지만 계산한다 (H - 1500). 최고 기록이 이보다 늦으면 증명할 수 없다
 
 
 def compile_(name, flags):
@@ -193,16 +194,17 @@ class Player:
         return out
 
 
-def prove(name, seed, seconds, jobs, scratch=False, log=print):
+def prove(name, seed, seconds, jobs, scratch=False, log=print, prefix="", first=()):
     with Player(parse_goal(name), seed, jobs) as player:
-        return prove_with(player, name, seed, seconds, scratch, log)
+        return prove_with(player, name, seed, seconds, scratch, log, prefix, first)
 
 
-def prove_with(player, name, seed, seconds, scratch, log):
-    """한 목표, 한 시드. 돌린 판을 파일에 쌓으므로 멈췄다가 이어서 할 수 있다."""
+def prove_with(player, name, seed, seconds, scratch, log, prefix="", first=()):
+    """한 목표, 한 시드. 돌린 판을 파일에 쌓으므로 멈췄다가 이어서 할 수 있다.
+    prefix 를 주면 그 명령열을 실행한 중간 상태에서의 증명이다. 처음 돌릴 명령열 first(prefix 로 시작하는 것)도 준다."""
     goal, t0 = parse_goal(name), time.time()
     exe, f = compile_("search", ["-O2"]), facts()
-    path = WORK / f"{name}-{seed}{'-scratch' * scratch}.txt"
+    path = WORK / f"{name}-{seed}{'-scratch' * scratch}{'-at-' * bool(prefix)}{prefix}.txt"
     lines, best, dead = [], (99999, None), []
     patches = None
 
@@ -225,18 +227,26 @@ def prove_with(player, name, seed, seconds, scratch, log):
     if path.exists():
         for x in path.read_text(encoding="utf-8").splitlines():
             take(*json.loads(x))
-    else:
+    if prefix:
+        have = {line.split(" ", 1)[0] for line in lines} | {p for p, _, _ in dead}
+        fresh = [s for s in dict.fromkeys(first) if s not in have and not any(s.startswith(p) for p, _, _ in dead)]
+        if fresh:
+            add(player.play(fresh))
+    elif not lines:
         slow = "0012" + "56" * (goal[1] > 0) + "3" * goal[0] + "7" * goal[1]
         slow = slow.replace("33", "313", 1) if sum(goal) > 2 else slow
         known = json.loads((ROOT / "rl" / "runs" / "main" / "verify.json").read_text(encoding="utf-8"))
         add(player.play([slow] if scratch else start_orders(known, name)))
-    gates = min(MAX_GATES, sum(goal))
+    gates = max(min(MAX_GATES, sum(goal)), prefix.count("2"))
     state, left = "closed", 0
     while True:
         for p, error, frame in dead:      # 못 하는 명령이거나, 최고 기록이 지나도록 안 된 명령만 버릴 수 있다
             if frame < best[0] and any(w in (error or "minerals") for w in ("minerals", "waiting", "timeout")):
                 raise RuntimeError(f"{name} {seed}: {p} 가 왜 멈췄는지 모른다: {error} ({frame})")
-        text = "\n".join([header(f, patches), f"{goal[0]} {goal[1]} {best[0]} {MAX_WORKERS - 4} {MAX_PYLONS} {gates}", *(f"X {p}" for p, _, _ in dead), *lines])
+        if best[0] > HORIZON:
+            state, out = "far", []
+            break
+        text = "\n".join([header(f, patches), f"{goal[0]} {goal[1]} {best[0]} {MAX_WORKERS - 4} {MAX_PYLONS} {gates}", *[f"P {prefix}"] * bool(prefix), *(f"X {p}" for p, _, _ in dead), *lines])
         out = subprocess.run([str(exe), "find"], input=text, capture_output=True, text=True, check=True).stdout.splitlines()
         leaves = sorted((int(x.split()[2]), x.split()[1]) for x in out if x.startswith("L "))
         left = len(leaves)
@@ -255,7 +265,7 @@ def prove_with(player, name, seed, seconds, scratch, log):
     if bad:
         raise RuntimeError(f"{name} {seed}: 앞부분이 같은데 다르게 흐른 판이 있다: {bad[:3]}")
     return {"goal": name, "seed": seed, "state": state, "best": best[0], "seq": best[1], "games": len(lines), "left": left,
-            "bound": min([best[0], *(int(x.split()[3]) for x in out if x.startswith("L "))])}     # 어떤 명령열도 이보다 빠를 수 없다
+            "bound": min([best[0], HORIZON, *(int(x.split()[3]) for x in out if x.startswith("L "))])}     # 어떤 명령열도 이보다 빠를 수 없다
 
 
 def start_orders(known, name):

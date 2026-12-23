@@ -6,11 +6,18 @@
 """
 from __future__ import annotations
 
-COST = {0: (50, 0), 1: (100, 0), 2: (150, 0), 3: (100, 0), 4: (400, 0), 5: (100, 0), 6: (200, 0), 7: (125, 50), 10: (150, 100), 11: (150, 200), 12: (50, 150), 13: (125, 100)}
-BKEY = {1: "pylon", 2: "gateway", 4: "nexus", 5: "assimilator", 6: "core", 10: "citadel", 11: "archives"}
-UNAME = {0: "probe", 3: "zealot", 7: "dragoon", 12: "high_templar", 13: "dark_templar"}
-REQ = {2: ["pylon"], 6: ["gateway"], 10: ["core"], 11: ["citadel"], 3: ["gateway"], 7: ["gateway", "core", "assimilator"], 12: ["archives", "assimilator"], 13: ["archives", "assimilator"]}
-SUPPLY = {0: 1, 3: 2, 7: 2, 12: 2, 13: 2}
+import sys
+from pathlib import Path
+
+sys.path.append(str(Path(__file__).resolve().parent.parent))
+from sc1_tech import GAS, MINERALS, NAME, NEEDS, PARTS, UNITS  # noqa: E402
+from sc1_tech import SUPPLY as _SUPPLY  # noqa: E402
+
+COST = {a: (MINERALS[a], GAS[a]) for a in NAME}
+BKEY = {a: k for a, k in NAME.items() if a and a not in UNITS}
+UNAME = {0: "probe", **{a: NAME[a] for a in UNITS}}
+REQ = {a: [NAME[b] for b in NEEDS[a]] + ["assimilator"] * (GAS[a] > 0) for a in NAME}
+SUPPLY = {a: n for a, n in _SUPPLY.items() if n}
 
 
 class FakeExecutor:
@@ -23,6 +30,7 @@ class FakeExecutor:
         self.buildings = {k: {"ready": 1 if k == "nexus" else 0, "building": []} for k in BKEY.values()}
         self.units = {k: 0 for k in UNAME.values()}
         self.units["probe"] = 4
+        self.merged = {}
         self.supply_used, self.supply_total = 4, 9
         self.requests = []
         self.inbox = []
@@ -85,6 +93,9 @@ class FakeExecutor:
                 else:
                     r["reason"] = f"{pre} not complete"
                 return
+        if a in PARTS and self.units[NAME[PARTS[a]]] < 2:
+            r.update(state="failed", reason=f"requires 2 {NAME[PARTS[a]]}", done_frame=self.frame)
+            return
         m, g = COST[a]
         hm, hg = self._holds()
         if self.minerals - hm - self.reserve[0] < m or self.gas - hg - self.reserve[1] < g:
@@ -109,6 +120,9 @@ class FakeExecutor:
             self.gas -= g
             self.supply_used += SUPPLY.get(a, 0)
             self.units[UNAME[a]] += 1
+            if a in PARTS:
+                self.units[NAME[PARTS[a]]] -= 2
+                self.merged[NAME[PARTS[a]]] = self.merged.get(NAME[PARTS[a]], 0) + 2
             if a == 0:
                 self.workers += 1
             r["state"], r["done_frame"] = "done", self.frame
@@ -128,7 +142,7 @@ class FakeExecutor:
                 "workers": {"total": self.workers, "minerals": self.workers, "gas": 0, "building": 0, "idle": 0},
                 "bases": [{"id": 1, "done": True, "remaining": 0, "x": 0, "y": 0, "patches": 8, "workers": self.workers, "queue": 0, "queue_remaining": 0}],
                 "buildings": b, "gate_queue": [0] * b["gateway"]["ready"], "gate_remaining": [0] * b["gateway"]["ready"],
-                "units": {k: {"done": v, "in_production": 0} for k, v in self.units.items()},
+                "units": {k: {"done": v, "in_production": 0, "merged": self.merged.get(k, 0)} for k, v in self.units.items()},
                 "requests": [dict(r) for r in self.requests], "watches": [], "abandoned": [],
                 "threat": {"enemies_near": 0, "lost_units": 0, "lost_buildings": self.lost_buildings, "last_loss_frame": -1}}
 

@@ -3,6 +3,7 @@
 // 돌려 본 판의 모든 앞부분은 정확한 상태를 안다(기준점). 그 뒤는 실제보다 늦지 않은 시각(하한)으로만 계산한다.
 // 하한이 최고 기록보다 늦으면 그 앞부분으로 시작하는 명령열은 전부 버린다. 남은 것은 하나씩 출력해 실제로 돌리게 한다.
 //   search find  < 입력 : 돌려 볼 명령열을 "L 명령열 그 명령열의 하한 그 앞부분의 하한" 으로 출력. 하나도 없으면 증명이 끝난 것이다
+//                          입력에 "P 앞부분" 줄이 있으면 그 앞부분으로 시작하는 명령열만 본다(게임 중간의 상태에서 하는 증명)
 //   search audit < 입력 : 기록된 판마다 하한이 실제 시각보다 늦은 곳이 있는지 센다. 하나라도 있으면 하한이 틀린 것이다
 #include <algorithm>
 #include <cmath>
@@ -412,7 +413,7 @@ void explore(const string& p) {
 int main(int, char** argv) {
     ios::sync_with_stdio(false);
     cin.tie(nullptr);
-    string w;
+    string w, root;
     double top, acc, norm;
     auto rect = [] { Rect r; cin >> r.x0 >> r.y0 >> r.x1 >> r.y1; return r; };
     cin >> top >> acc >> norm >> resetPhase;
@@ -425,6 +426,7 @@ int main(int, char** argv) {
     buildTables();
     gasFirst_ = LAT + 2 + 37 + 1 + fastLeg(gap(refinery_, nexus_));
     while (cin >> w) {
+        if (w == "P") { cin >> root; continue; }
         if (w == "X") { cin >> w; dead.insert(w); continue; }
         Game g;
         int n;
@@ -499,6 +501,7 @@ int main(int, char** argv) {
         for (int k = 0; k < (int)g.t.size(); ++k) anchors.insert({g.seq.substr(0, k), {i, k}});
         if (g.end > 0) played.insert(g.seq);
     }
-    explore("");
+    if (!anchors.count(root)) { fprintf(stderr, "no game starts with %s\n", root.c_str()); return 2; }
+    explore(root);
     printf("S open %lld closed %lld nodes %lld stuck %lld\n", open_, closed_, nodes, stuck_);
 }

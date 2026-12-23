@@ -2,9 +2,10 @@
 
 병력 목표는 세 가지로 푼다. 어느 쪽을 썼는지는 Plan.reason 에 남는다.
   book     게임 시작부터 책(rl/results/book.json)의 순서대로 온 동안. OpenBW 에서 직접 골라 둔 순서다
-  formula  본진 하나에서 질럿·드라군만 뽑을 때. 수식(rl/formula.py)이 0.1초쯤에 답하고, 대체로 더 빠른 순서를 낸다
+  formula  본진 하나에서 프로토스의 모든 유닛. 수식(rl/formula.py)이 0.1초쯤에 답하고, 대체로 더 빠른 순서를 낸다
             (비교: rl/planner_check.py, rl/live_check.py. 질럿 5기는 빔이 39프레임 빨랐다)
-  beam     그 밖(멀티, 템플러, 덩이나 가스가 바닥남). ExpSim 을 스냅샷으로 초기화해 계층화 빔으로 푼다
+  beam     그 밖(멀티, 덩이나 가스가 바닥남)의 질럿·드라군·템플러. ExpSim 을 스냅샷으로 초기화해 계층화 빔으로 푼다
+  chain    그 밖의 나머지 유닛. 빠진 건물을 선행 순서대로 짓고 뽑는다. 최적화하지 않고 예상 시각도 없다
 constraints["planner"] = "beam" 이면 늘 빔을, "formula" 면 책 없이 쓴다. 주지 않으면 "book" (책 → 수식 → 빔).
 건물·일꾼 목표는 빠진 선행 건물만 앞에 붙여 그대로 낸다.
 일꾼 상한: 묶음 계획의 새 일꾼은 기지당 덩이 2배수(16)까지만 (그 이상은 일꾼 목표가 맡는다).
@@ -22,15 +23,11 @@ import book  # noqa: E402
 import formula  # noqa: E402
 import expansion_estimate as ee  # noqa: E402
 from env import Obs  # noqa: E402
-from live.intents import ARMY, BUILDINGS, EXEC_ACTION, UPGRADES  # noqa: E402
+from live.intents import ACTION_UNIT, ARMY, BUILDINGS, EXEC_ACTION, UPGRADES  # noqa: E402
+from sc1_tech import NEEDS, PARTS, SUPPLY, chain  # noqa: E402
 
-PREREQ = {  # 건물 → 완성/건설 중/명령됨 중 하나라도 있어야 하는 선행 건물 (실행기 요구 순서)
-    "gateway": ["pylon"], "core": ["gateway"], "citadel": ["core"], "archives": ["citadel"], "assimilator": [], "nexus": [], "pylon": [],
-    "forge": ["pylon"],
-}
+BUILD_ORDER = [EXEC_ACTION[k] for k in ("pylon", "gateway", "assimilator", "core", "forge", "stargate", "robotics", "citadel", "archives", "support_bay", "observatory", "fleet_beacon", "tribunal")]
 FORGE_FRAMES = 750  # 포지 건설 600 + 프로브 이동 여유 (BW 데이터 + 추정)
-UNIT_PREREQ = {"zealot": ["gateway"], "dragoon": ["gateway", "assimilator", "core"], "high_templar": ["gateway", "assimilator", "core", "citadel", "archives"],
-               "dark_templar": ["gateway", "assimilator", "core", "citadel", "archives"]}
 
 
 @dataclasses.dataclass
@@ -50,11 +47,17 @@ def building_count(snap, key, include_pending=True):
     return n
 
 
+def missing(snap, action):
+    """이 유닛이나 건물에 필요한데 아직 없는(명령도 안 나간) 건물의 행동 번호. 지을 수 있는 순서다."""
+    need = chain([action]) | ({1} if NEEDS[action] or action in PARTS else set())
+    return [a for a in BUILD_ORDER if a in need and building_count(snap, ACTION_UNIT[a]) == 0]
+
+
 def unit_count(snap, unit):
-    """만든 수 누계 = 살아 있는 완성 + 생산 중 + 죽은 수. 죽은 수를 더해야 전투 손실을 '덜 만든 것'으로 보고 다시 뽑지 않는다
+    """만든 수 누계 = 살아 있는 완성 + 생산 중 + 죽은 수 + 아콘으로 합쳐진 수. 죽은 수를 더해야 전투 손실을 '덜 만든 것'으로 보고 다시 뽑지 않는다
     (2026-11-08: z3 이 전투 중 손실을 메우느라 끝나지 않았다). 실행기가 dead 를 안 주면 0."""
     u = (snap.get("units") or {}).get(unit, {})
-    return int(u.get("done", 0)) + int(u.get("in_production", 0)) + int(u.get("dead", 0))
+    return int(u.get("done", 0)) + int(u.get("in_production", 0)) + int(u.get("dead", 0)) + int(u.get("merged", 0))
 
 
 def snapshot_to_obs(snap) -> Obs:
@@ -72,6 +75,7 @@ def snapshot_to_obs(snap) -> Obs:
         "reserved_minerals": snap.get("reserved_minerals", 0), "reserved_gas": snap.get("reserved_gas", 0), "reserve_gas": snap.get("reserve_gas", 0),
         "supply_issued": snap.get("supply_in_use", snap.get("supply_used", 0)),
         "tech": {k: b.get(k, {"ready": 0, "building": [], "pending": []}) for k in ("assimilator", "core", "citadel", "archives", "nexus", "pylon", "gateway")},
+        "buildings": b, "units": snap.get("units") or {}, **{k: snap[k] for k in ("lines", "laid") if k in snap},
         # 기지별 미네랄 덩이 수: 완성 기지 먼저, 짓는 중인 기지는 남은 시간 순 (덩이가 안 보이면 8로 둔다)
         "base_patches": [int(x.get("patches", 0)) or 8 for x in sorted(bases, key=lambda x: (not x.get("done"), x.get("remaining", 0)))],
     }
@@ -81,7 +85,7 @@ def snapshot_to_obs(snap) -> Obs:
 def formula_applies(snap, unit, consts):
     """수식의 상수를 잰 조건과 같은가: 완성된 본진 하나, 덩이가 다 남아 있음, 가스 건물은 하나까지이고 바닥나지 않음."""
     bases, assim = snap.get("bases") or [], (snap.get("buildings") or {}).get("assimilator", {})
-    return (unit in ("zealot", "dragoon") and building_count(snap, "nexus") == 1 and len(bases) == 1 and bool(bases[0].get("done"))
+    return (unit in ARMY and building_count(snap, "nexus") == 1 and len(bases) == 1 and bool(bases[0].get("done"))
             and (int(bases[0].get("patches", 0)) or consts["patches"]) == consts["patches"]
             and building_count(snap, "assimilator") <= 1 and all(int(x) > 0 for x in assim.get("left", [])))
 
@@ -91,7 +95,7 @@ def plan_book(snap, unit, count, t0, pages=None):
     bases, pages = snap.get("bases") or [], book.load() if pages is None else pages
     if unit not in ("zealot", "dragoon") or not pages or len(bases) != 1 or snap.get("map") != pages["map"] or snap.get("reserve_minerals") or snap.get("reserve_gas"):
         return None
-    if any(building_count(snap, k) for k in ("citadel", "archives", "forge")):
+    if any(building_count(snap, k) for k in BUILDINGS if k not in ("nexus", "pylon", "gateway", "assimilator", "core")):
         return None
     made = {k: unit_count(snap, k) for k in ("zealot", "dragoon")}
     have = [int(snap["state"][4]) + int(bases[0].get("queue", 0)) - 4, *(building_count(snap, k) for k in ("pylon", "gateway", "assimilator", "core")),
@@ -102,7 +106,7 @@ def plan_book(snap, unit, count, t0, pages=None):
 
 def plan_formula(snap, unit, count, consts, t0):
     state = formula.resume(consts, snapshot_to_obs(snap))
-    end, seq = formula.T(*((count, 0) if unit == "zealot" else (0, count)), consts, 3, state)
+    end, seq = formula.solve({EXEC_ACTION[unit]: count}, consts, start=state)
     if end >= formula.NEVER:
         return Plan([], [], None, "no feasible plan (formula)", time.time() - t0)
     frames = []
@@ -110,6 +114,37 @@ def plan_formula(snap, unit, count, consts, t0):
         state.add(a)
         frames.append(round(state.t[0]))
     return Plan(list(seq), frames, round(end), "formula", time.time() - t0)
+
+
+def plan_chain(snap, unit, count, t0):
+    """최적화 없이 할 수 있는 순서만: 빠진 건물, 모자란 인구의 파일런, 유닛."""
+    a = EXEC_ACTION[unit]
+    line = missing(snap, a)
+    parts = max(2 * count - int(((snap.get("units") or {}).get(ACTION_UNIT[PARTS[a]]) or {}).get("done", 0)), 0) if a in PARTS else 0
+    units = ([PARTS[a]] * parts if parts else []) + [a] * count
+    room = int(snap["supply_total"]) + 8 * (line.count(1) + building_count(snap, "pylon") - int(snap["buildings"]["pylon"]["ready"])) - int(snap.get("supply_in_use", snap["supply_used"]))
+    c, pylons, laid, out = formula.constants(), building_count(snap, "pylon"), "", []
+    for k in BUILDINGS:
+        if k not in ("nexus", "pylon", "assimilator"):
+            laid += formula.size(EXEC_ACTION[k]) * building_count(snap, k)
+    laid = "".join(sorted(laid))                          # 큰 것(B) 먼저로 본다
+    for b in line:                                       # 전력이 닿는 자리가 모자라면 파일런을 먼저
+        pylons += b == 1
+        if b not in (1, 5):
+            laid += formula.size(b)
+            if not formula.fits(c, pylons, laid):
+                out.append(1)
+                pylons += 1
+                room += 8
+        out.append(b)
+    line = out
+    for u in units:
+        if SUPPLY[u] > room:
+            line.append(1)
+            room += 8
+        room -= SUPPLY[u]
+        line.append(u)
+    return Plan(line, [None] * len(line), None, "chain", time.time() - t0)
 
 
 def plan_goal(P, snap, unit, count, constraints=None) -> Plan:
@@ -142,11 +177,7 @@ def plan_goal(P, snap, unit, count, constraints=None) -> Plan:
         acts += [EXEC_ACTION[unit]] * count
         return Plan(acts, [None] * len(acts), None, "upgrade", time.time() - t0)
     if unit in BUILDINGS:
-        acts = []
-        for pre in PREREQ.get(unit, []):
-            if building_count(snap, pre) == 0:
-                acts.append(EXEC_ACTION[pre])
-        acts += [EXEC_ACTION[unit]] * count
+        acts = missing(snap, EXEC_ACTION[unit]) + [EXEC_ACTION[unit]] * count
         return Plan(acts, [None] * len(acts), None, "building", time.time() - t0)
     if unit not in ARMY:
         return Plan([], [], None, f"unknown unit {unit}", time.time() - t0)
@@ -157,6 +188,8 @@ def plan_goal(P, snap, unit, count, constraints=None) -> Plan:
         return found
     if way != "beam" and formula_applies(snap, unit, consts):
         return plan_formula(snap, unit, count, consts, t0)
+    if unit not in ("zealot", "dragoon", "high_templar", "dark_templar"):
+        return plan_chain(snap, unit, count, t0)
     obs = snapshot_to_obs(snap)
     sim = ee.exp_from_snapshot(P, obs, unit, count)
     bases = 1 + len(sim.bases_done)

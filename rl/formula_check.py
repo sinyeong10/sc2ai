@@ -132,7 +132,7 @@ def measure():
     c = {"map": F.map, "patches": P, "start_workers": 4, "income": [],
          "start_delay": round(st.mean(first0) - t / 2, 1), "spawn_delay": round(st.mean(first) - t / 2, 1),
          "builder_away": round(st.mean(away) - t, 1), "gas_leave": 0.0, "travel": {KINDS[k]: round(st.mean(v), 1) for k, v in travel.items()},
-         "build": {KINDS[k]: F.build[k] for k in KINDS}, "make": {"zealot": F.make[3], "dragoon": F.make[7]}, "probe": F.probe, "latency": F.latency,
+         "build": {KINDS[k]: F.build[k] for k in KINDS}, "probe": F.probe, "latency": F.latency,
          "gas_delay": round(st.mean(gas_first) - st.mean(gas_gap), 1), "gas_rate": round(8 / st.mean(gas_gap), 5), "room": F.gateway_room, "sd_minerals": 0.0}
     # 빌드 중의 채취량에 맞추는 값은 셋뿐이다: 처음 4기의 몫, 5~8기의 몫, 가스 일꾼이 빠지는 시점(들고 있던 미네랄은 반납하고 간다).
     # 건설 일꾼이 비우는 시간(builder_away)은 잰 값 그대로 쓴다. 함께 맞추면 수입의 몫과 섞여 뜻 없는 값이 나온다.
@@ -152,6 +152,8 @@ def measure():
     c["income"] = [[n, round(float(r), 6)] for n, r in c["income"]]
     c["gas_leave"] = round(c["gas_leave"], 1)
     c["sd_minerals"] = round(float(np.std(dev)), 2)
+    old = formula.constants()                    # 테크 건물과 아콘의 상수(calibrate_units.py)는 그대로 둔다
+    c = {**old, **c, "travel": {**old["travel"], **c["travel"]}}
     formula.CONST.write_text(json.dumps(c, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
     OUT.mkdir(parents=True, exist_ok=True)
     info = {"income_per_1000": {n: round(m, 1) for n, m in mean.items()}, "slope_per_worker": [round(float(s), 1) for s in slope], "income_deviation": parts,

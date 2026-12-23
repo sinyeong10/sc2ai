@@ -10,7 +10,7 @@
 {"goal": "z1", "seed": 2, "state": "closed", "best": 2839, "seq": "12003", "games": 11, "left": 0, "bound": 2839},
 {"goal": "z1", "seed": 12345, "state": "closed", "best": 2839, "seq": "12003", "games": 11, "left": 0, "bound": 2839},
 {"goal": "z2", "seed": 1, "state": "closed", "best": 3441, "seq": "1200303", "games": 25, "left": 0, "bound": 3441},
-{"goal": "z2", "seed": 2, "state": "closed", "best": 3441, "seq": "1200303", "games": 25, "left": 0, "bound": 3441},
+{"goal": "z2", "seed": 2, "state": "closed", "best": 3441, "seq": "1200303", "games": 26, "left": 0, "bound": 3441},
 {"goal": "z2", "seed": 12345, "state": "closed", "best": 3441, "seq": "1200303", "games": 25, "left": 0, "bound": 3441},
 {"goal": "z2d2", "seed": 1, "state": "open", "best": 4919, "seq": "00001022356377", "games": 426, "left": 891, "bound": 4072},
 {"goal": "z3", "seed": 1, "state": "closed", "best": 3641, "seq": "00122333", "games": 21, "left": 0, "bound": 3641},

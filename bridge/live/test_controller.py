@@ -3,7 +3,8 @@
 시나리오: (1) z2 → 완료, (2) r 150 뒤 z1 은 예비 유지, (3) 요청 실패(강제) → 재계획, (4) 사람이 성채를 지으면 목표 완료,
 (5) 건물 손실 → 재계획, (6) 사람이 돈을 쓰면 예비 해제, (7) 일꾼 목표 자동 보충,
 (8) 건물은 놓여야 완료이고 명령된 건물은 다시 계획하지 않음, (9) 제어 루프 재시작 뒤 상태 복원(중복 없음),
-(10) 다른 게임의 상태는 복원하지 않음, (11) 건물 목표는 주기·늦어짐 재계획 없음, (12) 집결지 명령, (13) 재보정 상수 적용.
+(10) 다른 게임의 상태는 복원하지 않음, (11) 건물 목표는 주기·늦어짐 재계획 없음, (12) 집결지 명령, (13) 재보정 상수 적용,
+(15) 모든 유닛의 이름과 계획, (16) 처음부터 캐리어와 아콘까지, (17) 멀티에서는 최적화 없는 순서.
 """
 import sys
 from pathlib import Path
@@ -186,6 +187,53 @@ snap = ex.observe()
 ctrl2.snap = snap
 ctrl2.fill_workers(snap)
 check(any(r["action"] == 0 for r in ex.requests), "맨 앞이 선행 건물 대기면 뒤 빈칸 사유와 상관없이 일꾼 요청")
+
+# (15) 모든 유닛: 말로 시키면 그 유닛의 계획이 나오고, 계획에는 빠진 건물이 다 들어 있다
+from live.intents import ARMY, BUILDINGS, EXEC_ACTION, UNIT_WORDS  # noqa: E402
+from sc1_tech import chain  # noqa: E402
+
+words = [w for v in UNIT_WORDS.values() for w in v]
+check(len(words) == len(set(words)), "낱말 하나가 두 가지를 뜻하지 않음")
+got = {u: parse_text(f"{UNIT_WORDS[u][0]} 2") for u in ARMY}
+check(all(i.unit == u and i.count == 2 for u, i in got.items()), f"유닛 {len(ARMY)}종의 한국어 이름을 알아들음 ({[u for u, i in got.items() if i.unit != u]})")
+fresh = FakeExecutor().observe()
+two = {**fresh, "bases": fresh["bases"] * 2, "buildings": {**fresh["buildings"], "nexus": {"ready": 2, "building": [], "pending": []}}}
+bad = []
+for u in ARMY:
+    a = EXEC_ACTION[u]
+    for snap, want in ((fresh, ("formula",)), (two, ("chain", "beam"))):
+        p = planner.plan_goal(P, snap, u, 2, {"beam": 60, "planner": "formula"})
+        if not p.reason.startswith(want) or p.actions.count(a) != 2 or not chain([a]) <= set(p.actions) or p.seconds > 5:
+            bad.append((u, p.reason, p.actions, round(p.seconds, 1)))
+check(not bad, f"모든 유닛의 계획에 필요한 건물이 다 있음. 본진 하나는 수식, 멀티는 빔이나 순서만 ({bad})")
+
+# 기다리는 스타게이트의 값과 커세어의 인구를 일꾼 보충이 쓰지 않는다 (비용 표에 새 명령이 빠져 커세어 2기가 900프레임 늦었다)
+from sc1_tech import NAME  # noqa: E402
+from live.controller import COST, UNIT_KEY  # noqa: E402
+
+check(set(NAME) <= set(COST) and all(COST[a] or NAME[a].endswith("archon") for a in NAME) and set(UNIT_KEY) == set(BUILDINGS), "비용 표와 건물 표에 모든 명령이 있음")
+for minerals, total, want, why in ((400, 33, 0, "대기 명령의 값만큼만 있으면"), (900, 17, 0, "인구가 대기 유닛 몫만 남으면"), (900, 33, 1, "돈과 인구가 남으면")):
+    ex = FakeExecutor()
+    ex.workers, ex.supply_used, ex.supply_total, ex.minerals = 10, 15, total, minerals
+    ex.buildings["pylon"]["ready"] = (total - 9) // 8
+    ctrl = Controller(ex, P, log=lambda s: None, beam=60)
+    ex.requests = [{"id": 900 + k, "action": a, "state": "queued", "reason": "Protoss_Cybernetics_Core not complete" if k == 0 else "", "frame_in": 0, "issued_frame": -1, "done_frame": -1, "place_at": 0}
+                   for k, a in enumerate((21, 28, 28) if total > 17 else (28,))]
+    ctrl.worker_target_auto, ctrl.worker_target = False, 27
+    ctrl.fill_workers(ex.observe())
+    check(sum(r["action"] == 0 for r in ex.requests) == want, f"일꾼 보충: {why} {'뽑음' if want else '기다림'}")
+
+# (16)(17) 끝까지 실행: 본진 하나에서 캐리어와 아콘, 멀티에서 리버
+for goal, unit, bases in (("캐리어 1", "carrier", 1), ("아콘 1", "archon", 1), ("리버 1", "reaver", 2)):
+    ex = FakeExecutor(build_delay=60)
+    if bases == 2:
+        ex.buildings["nexus"]["ready"], ex.supply_total, base = 2, 18, ex.observe
+        ex.observe = lambda base=base: (lambda s: {**s, "bases": s["bases"] * 2})(base())
+    logs = []
+    ctrl = Controller(ex, P, log=logs.append, beam=60)
+    run(ctrl, ex, 1300, {0: [goal]})
+    check(ex.units[unit] == 1 and any("[완료]" in s for s in logs) and not any("[실패]" in s for s in logs),
+          f"{goal} (기지 {bases}개): 처음부터 끝까지 ({ex.units[unit]}기, {ex.frame}프레임, {[s for s in logs if '실패' in s][:3]})")
 
 print(f"\n실패 {fails}")
 sys.exit(1 if fails else 0)

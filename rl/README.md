@@ -9,6 +9,8 @@
 - 게임 시작부터의 가장 빠른 순서를 모아 둔 빌드 책: `rl/book.py` → `rl/results/book.json`. 라이브 계획기가 먼저 쓴다
 - 라이브 계획기와 견주기: `rl/planner_check.py`(중간 상태), `rl/live_check.py`(제어 루프 전체, 실시간)
 - 더 빠른 순서가 없음을 확인하기: [docs/스타1-최적증명.md](../docs/스타1-최적증명.md)
+- 게임 중간에서 시작하는 평가와 프로토스의 모든 유닛: [docs/스타1-모든유닛-평가.md](../docs/스타1-모든유닛-평가.md).
+  강화학습과 증명은 질럿과 드라군만 다루고, 나머지 유닛은 수식이 계획한다
 
 ## 돌리기
 
@@ -21,6 +23,11 @@ python -m venv .venv
 .venv/Scripts/python.exe -X utf8 rl/dataset.py --name main         # 학습 데이터 파일
 .venv/Scripts/python.exe -X utf8 rl/report.py  --name main         # 표와 그림 → rl/results/main/
 .venv/Scripts/python.exe -X utf8 rl/test_rl.py                     # 시험 (30초)
+
+.venv/Scripts/python.exe -X utf8 rl/formula.py --units carrier=1 zealot=2   # 아무 유닛이나 계획
+.venv/Scripts/python.exe -X utf8 rl/small_check.py --states 48     # 중간 상태에서 증명된 최적과 견주기 (g++ 필요)
+.venv/Scripts/python.exe -X utf8 rl/unit_check.py                  # 유닛 13종을 중간 상태에서 뽑아 보기
+.venv/Scripts/python.exe -X utf8 rl/calibrate_units.py             # 테크 건물과 아콘의 상수를 다시 재기
 ```
 
 일부만 고를 때:
@@ -111,7 +118,10 @@ python -m venv .venv
 | `buildenv.py` | 문제 정의: 상태, 가능한 명령, 보상 |
 | `algos.py` | 방법 9개 |
 | `train.py` / `verify.py` / `dataset.py` / `report.py` | 학습 / OpenBW 확인 / 데이터 / 표와 그림 |
-| `formula.py` / `formula_check.py` | 수식 T(z, d) / 상수 재기와 OpenBW 점검. 상수는 `formula.json` |
+| `formula.py` / `formula_check.py` | 수식 T(z, d)와 모든 유닛의 `solve` / 상수 재기와 OpenBW 점검. 상수는 `formula.json` |
+| `small_check.py` | 중간 상태에서 질럿과 드라군의 최적을 증명하고 계획기, 시뮬레이터를 견준다 |
+| `unit_check.py` / `unit_states.json` | 유닛 13종의 계획을 OpenBW에서 확인한다 / 견주는 데 쓰는 고정된 상태 |
+| `calibrate_units.py` | 테크 건물까지 가는 시간, 아콘을 합치는 시간, 파일런 둘레의 자리 수를 잰다 |
 | `book.py` | 강화학습·증명·수식의 후보를 OpenBW에서 겨뤄 빌드 책을 만들고, 지금 책의 어디쯤인지 찾는다 |
 | `games.py` | 한 판을 돌려 기록하는 함수 |
 | `test_rl.py` | 시험 |
