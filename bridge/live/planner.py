@@ -1,18 +1,21 @@
 """계획기: (스냅샷, 목표, 제약) → 명령열과 예상 프레임. 상태를 갖지 않는다.
 
-병력 목표는 세 가지로 푼다. 어느 쪽을 썼는지는 Plan.reason 에 남는다.
+병력 목표는 다섯 가지로 푼다. 어느 쪽을 썼는지는 Plan.reason 에 남는다.
   book     게임 시작부터 책(rl/results/book.json)의 순서대로 온 동안. OpenBW 에서 직접 골라 둔 순서다
   formula  본진 하나에서 프로토스의 모든 유닛. 수식(rl/formula.py)이 0.1초쯤에 답하고, 대체로 더 빠른 순서를 낸다
             (비교: rl/planner_check.py, rl/live_check.py. 질럿 5기는 빔이 39프레임 빨랐다)
-  beam     그 밖(멀티, 덩이나 가스가 바닥남)의 질럿·드라군·템플러. ExpSim 을 스냅샷으로 초기화해 계층화 빔으로 푼다
+  macro    멀티가 있거나 덩이가 마른 상태(rl/macro.py). 덩이마다의 남은 양으로 수입을 계산해 1.5초쯤 찾는다. 상수를 잰 맵에서만 쓴다
+  beam     그 밖(재지 않은 맵)의 질럿·드라군·템플러. ExpSim 을 스냅샷으로 초기화해 계층화 빔으로 푼다
   chain    그 밖의 나머지 유닛. 빠진 건물을 선행 순서대로 짓고 뽑는다. 최적화하지 않고 예상 시각도 없다
-constraints["planner"] = "beam" 이면 늘 빔을, "formula" 면 책 없이 쓴다. 주지 않으면 "book" (책 → 수식 → 빔).
+constraints["planner"] = "beam" 이면 늘 빔을, "formula" 면 책 없이 쓴다. 주지 않으면 "book" (책 → 수식 → macro → 빔).
+constraints["expand"] = 새로 펴도 되는 멀티 수. 기본 0: 멀티는 사람이 시킬 때만 편다.
 건물·일꾼 목표는 빠진 선행 건물만 앞에 붙여 그대로 낸다.
 일꾼 상한: 묶음 계획의 새 일꾼은 기지당 덩이 2배수(16)까지만 (그 이상은 일꾼 목표가 맡는다).
 """
 from __future__ import annotations
 
 import dataclasses
+import json
 import sys
 import time
 from pathlib import Path
@@ -21,6 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 sys.path.append(str(Path(__file__).resolve().parent.parent.parent / "rl"))
 import book  # noqa: E402
 import formula  # noqa: E402
+import macro  # noqa: E402
 import expansion_estimate as ee  # noqa: E402
 from env import Obs  # noqa: E402
 from live.intents import ACTION_UNIT, ARMY, BUILDINGS, EXEC_ACTION, UPGRADES  # noqa: E402
@@ -75,7 +79,7 @@ def snapshot_to_obs(snap) -> Obs:
         "reserved_minerals": snap.get("reserved_minerals", 0), "reserved_gas": snap.get("reserved_gas", 0), "reserve_gas": snap.get("reserve_gas", 0),
         "supply_issued": snap.get("supply_in_use", snap.get("supply_used", 0)),
         "tech": {k: b.get(k, {"ready": 0, "building": [], "pending": []}) for k in ("assimilator", "core", "citadel", "archives", "nexus", "pylon", "gateway")},
-        "buildings": b, "units": snap.get("units") or {}, **{k: snap[k] for k in ("lines", "laid") if k in snap},
+        "buildings": b, "bases": bases, "units": snap.get("units") or {}, **{k: snap[k] for k in ("lines", "laid") if k in snap},
         # 기지별 미네랄 덩이 수: 완성 기지 먼저, 짓는 중인 기지는 남은 시간 순 (덩이가 안 보이면 8로 둔다)
         "base_patches": [int(x.get("patches", 0)) or 8 for x in sorted(bases, key=lambda x: (not x.get("done"), x.get("remaining", 0)))],
     }
@@ -114,6 +118,36 @@ def plan_formula(snap, unit, count, consts, t0):
         state.add(a)
         frames.append(round(state.t[0]))
     return Plan(list(seq), frames, round(end), "formula", time.time() - t0)
+
+
+def runs_dry(snap, end):
+    """end 까지 캐는 동안 마르는 덩이가 있을 수 있는가. 수식은 덩이가 마르지 않는다고 본다. 덩이 하나는 프레임당 cap 넘게 캐지 못한다"""
+    left = [v for b in snap.get("bases") or [] for v in b.get("left", ())]
+    return bool(left) and min(left) < macro.sf.load(0)["cap"] * (end - int(snap["frame"]))
+
+
+def macro_start(snap):
+    """멀티 계획(rl/macro.py)을 쓸 수 있으면 시작 자리의 번호, 아니면 None. 덩이마다의 값을 잰 맵이고, 본진이 살아 있고, 모든 기지가 잰 자리에 있어야 한다."""
+    field, bases = json.loads(macro.sf.DATA.read_text(encoding="utf-8")), snap.get("bases") or []
+    if snap.get("map") != field["map"] or not all("left" in b for b in bases) or not {"lines", "laid"} <= set(snap):
+        return None
+    at = {(b["x"], b["y"]) for b in bases}
+    return next((i for i, s in enumerate(field["starts"]) if tuple(s["sites"][0]["at"]) in at <= {tuple(x["at"]) for x in s["sites"]}), None)
+
+
+def plan_macro(snap, unit, count, consts, start, expand, seconds, t0):
+    """기지가 여럿이거나 덩이가 마른 상태에서의 계획. 새 멀티는 expand 곳까지만 편다(기본 0: 사람이 시킬 때만)."""
+    goal, F = {EXEC_ACTION[unit]: count}, macro.sf.load(start)
+    at = macro.resume(consts, F, snapshot_to_obs(snap))
+    rows = [r for k in range(min(expand, len(at.free)) + 1) for r in macro.search((goal, k, start, seconds / (expand + 1), 1, at))[:1]]
+    if not rows:
+        return None
+    end, seq, _, n = min(rows, key=lambda r: r[0])
+    frames = []
+    for a in seq:
+        at.add(a)
+        frames.append(round(at.t))
+    return Plan(list(seq), frames, round(end), f"macro, {n} candidates", time.time() - t0)
 
 
 def plan_chain(snap, unit, count, t0):
@@ -186,8 +220,15 @@ def plan_goal(P, snap, unit, count, constraints=None) -> Plan:
     found = plan_book(snap, unit, count, t0) if way == "book" else None
     if found:
         return found
+    start = macro_start(snap) if way != "beam" else None
     if way != "beam" and formula_applies(snap, unit, consts):
-        return plan_formula(snap, unit, count, consts, t0)
+        found = plan_formula(snap, unit, count, consts, t0)
+        if start is None or found.end_frame and not runs_dry(snap, found.end_frame):
+            return found
+    if start is not None:
+        found = plan_macro(snap, unit, count, consts, start, int(c.get("expand", 0)), float(c.get("seconds", 1.5)), t0)
+        if found:
+            return found
     if unit not in ("zealot", "dragoon", "high_templar", "dark_templar"):
         return plan_chain(snap, unit, count, t0)
     obs = snapshot_to_obs(snap)

@@ -16,6 +16,7 @@ import numpy as np
 import algos
 import book
 import formula
+import macro
 from buildenv import ACTIONS, FAIL_FRAMES, INDEX, SCALE, BuildOrderEnv, goal_name, parse_goal, play, tidy
 from env import Obs
 from games import make_env, one
@@ -154,6 +155,65 @@ def test_resume():
           == [True, False, False, True])
 
 
+def test_field():
+    """덩이마다의 남은 양으로 계산하는 수입(bridge/sc1_field.py)."""
+    F = macro.sf.load(0)
+    f = macro.sf.Field(F)
+    for i in range(5):
+        f.open(i, 18 if i < 3 else 0)
+    rates, whole = [], sum(len(s["share"]) * s["amount"] for s in F["sites"])
+    for t in range(0, 60001, 500):
+        g = f.copy()
+        f.advance(t)
+        g.advance(t - 250)
+        g.advance(t)
+        rates.append(f.rate)
+        assert abs(f.mined - g.mined) < 1e-6 and abs(sum(sum(b.left) for b in f.bases) + f.mined - whole) < 1, t
+    check("캔 양 + 남은 양 = 맵의 미네랄. 다 마르면 수입이 0", abs(f.mined - whole) < 1 and rates[-1] == 0 and whole == 51000, round(f.mined))
+    steps = [r for r, before in zip(rates[10:], rates[9:]) if r < before - 1e-9]
+    check("기지와 덩이가 하나씩 마르며 수입이 여러 단계로 줄어듦", len(steps) > 5 and rates[10] > 2 * rates[40] > 0, [round(r, 2) for r in rates[::5]][:14])
+    one = macro.sf.Field(F)
+    one.open(0, 24)
+    check("덩이 8개의 수입은 일꾼 3배수에서 한계에 닿음", abs(one.rate - 8 * F["cap"]) < 1e-9)
+    dry = macro.sf.Field(F)
+    dry.open(0, 16, [20] * 8)
+    dry.open(1)
+    dry.advance(2000)
+    check("마른 본진의 일꾼이 모두 앞마당으로 감", [b.n for b in dry.bases] == [0, 16] and dry.rate > 0.6, [b.n for b in dry.bases])
+
+
+def test_macro():
+    """멀티까지 고르는 계획(macro.py). 게임 중간의 관측은 OpenBW 에서 받아 둔 것이다."""
+    c, F = formula.constants(), macro.sf.load(0)
+    off = []
+    for goal in ({3: 4}, {7: 5}, {3: 10}):
+        end, seq = formula.solve(goal, c)
+        off.append(round(100 * (macro.end_of(seq, c, F) / end - 1), 1))
+    check("본진 하나에서는 수식과 3% 안에서 같음", max(map(abs, off)) < 3, off)
+    x = {"workers": 32, "nexus": [11], "makers": 7, "first": 8, "step": 2, "gas": [12], "tech": 10, "spare": 4, "ahead": 1.5, "eco": 1}
+    for goal in ({3: 40}, {7: 30}, {29: 4}, {31: 3}, {3: 10, 7: 10}):
+        end, seq = macro.build(goal, x, c, F)
+        assert all(seq.count(a) == n for a, n in goal.items()) and seq.count(4) == 1 and macro.end_of(seq, c, F) == end < macro.NEVER, goal
+    check("방침이 만든 순서는 목표만큼 뽑고, 순서만으로 같은 시각이 다시 나옴", True)
+    solo = [macro.build({7: 70}, {**x, "nexus": [11, 20][:k], "gas": [12, 24][:max(k, 1)]}, c, F)[0] for k in (0, 1, 2)]
+    check("드라군 70기는 본진의 12,000으로는 모자라고, 기지 셋이 둘보다 빠름", solo[2] < solo[1] < solo[0] == macro.NEVER, [round(t) for t in solo])
+    p = macro.Grow(c, F)
+    check("멀티는 넷까지. 건물 없이는 유닛도 못 뽑음", p.ready(3) >= macro.NEVER and all(p.add(4) for _ in range(4)) and not p.add(4))
+    rows = json.loads((Path(__file__).resolve().parent / "test_macro_states.json").read_text(encoding="utf-8"))
+    off, picks = [], []
+    for r in rows:
+        o, G = Obs(r["frame"], r["frame"], r["state"], extra=r["extra"]), macro.sf.load(r["start"])
+        at = macro.resume(c, G, o)
+        off.append(round(100 * ((macro.end_of(r["seq"], c, G, at) - o.frame) / (r["openbw"] - o.frame) - 1), 1))
+        snap = {**r["extra"], "frame": r["frame"], "state": r["state"], "map": "(2)Astral Balance.scm", "supply_in_use": r["extra"]["supply_issued"], "supply_total": r["state"][3]}
+        plan = planner.plan_goal(planner.ee.ss.DEFAULT_PARAMS, snap, "zealot", 10, {"seconds": 0.5})
+        more = planner.plan_goal(planner.ee.ss.DEFAULT_PARAMS, snap, "zealot", 10, {"seconds": 0.5, "expand": 1})
+        picks.append((plan.reason.split(",")[0], plan.actions.count(3), plan.actions.count(4), more.actions.count(4) <= 1))
+        assert planner.macro_start({**snap, "map": "(4)Lost Temple.scm"}) is None
+    check("덩이가 마르는 중간에서 이어 간 예상 시간이 OpenBW 와 평균 5%, 최대 12% 안", sum(map(abs, off)) / len(off) < 5 and max(map(abs, off)) < 12, off)
+    check("라이브 계획기는 덩이가 곧 마르거나 멀티가 있으면 macro 를 쓰고, 시키지 않으면 새 멀티를 펴지 않음", all(p == ("macro", 10, 0, True) for p in picks), picks)
+
+
 def test_book():
     """빌드 책에서 지금 위치를 찾는 규칙과, 라이브 계획기가 책을 쓰는 조건."""
     pages = {"map": "m", "starts": {"8,82": {"z2": {"seq": "0120033", "frames": [0, 700, 1500, 1501, 1700, 2500, 2600], "end": 3200}}}}
@@ -204,6 +264,8 @@ if __name__ == "__main__":
     test_units()
     test_checks()
     test_resume()
+    test_field()
+    test_macro()
     test_book()
     test_proof()
     test_algos()
