@@ -16,6 +16,7 @@ import numpy as np
 
 import algos
 import book
+import climb
 import formula
 import macro
 import mix_rl
@@ -248,6 +249,16 @@ def test_mix():
     check("한 판의 보상 합 = -완성 시각/1000, 순서만으로 같은 시각이 다시 나옴", done > 5 and not bad, [done, bad])
 
 
+def test_climb():
+    """실측으로 다듬기(climb.py)의 계산 부분. 게임은 띄우지 않는다."""
+    rng, seq = random.Random(4), (0, 0, 1, 4, 2, 0, 3, 7, 7, 3)
+    rows = [climb.edit(seq, rng) for _ in range(300)]
+    check("고친 순서도 유닛의 수는 그대로, 넥서스와 가스는 넣고 뺄 수 있음", all(r.count(a) == seq.count(a) for r in rows for a in (3, 7)) and {r.count(4) for r in rows} >= {0, 1, 2})
+    old = [100, 110, 120, 130, 140, 150]
+    check("같은 시드끼리 빼서 견줌", climb.paired(old, [x - 5 for x in old]) == (-5.0, 0.0, 6) and climb.paired([10, None], [7, 5]) == (-3.0, 0.0, 1))
+    check("흔들림보다 큰 차이만 나아진 것이고, 실패한 판이 있으면 아님", climb.better(old, [x - 5 for x in old]) and not climb.better(old, [90, 125, 100, 140, 130, 149]) and not climb.better(old, [1, 1, 1, 1, 1, None]))
+
+
 def test_book():
     """빌드 책에서 지금 위치를 찾는 규칙과, 라이브 계획기가 책을 쓰는 조건."""
     pages = {"map": "m", "starts": {"8,82": {"z2": {"seq": "0120033", "frames": [0, 700, 1500, 1501, 1700, 2500, 2600], "end": 3200}}}}
@@ -301,6 +312,7 @@ if __name__ == "__main__":
     test_field()
     test_macro()
     test_mix()
+    test_climb()
     test_book()
     test_proof()
     test_algos()

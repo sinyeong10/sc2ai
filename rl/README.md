@@ -123,6 +123,9 @@ python -m venv .venv
 | `formula.py` / `formula_check.py` | 수식 T(z, d)와 모든 유닛의 `solve` / 상수 재기와 OpenBW 점검. 상수는 `formula.json` |
 | `macro.py` | 멀티(기지 1~5곳)를 포함한 큰 목표의 계획. 수입은 덩이마다의 남은 양으로 계산한다(`bridge/sc1_field.py`). 결과는 `results/macro.jsonl` |
 | `macro_check.py` | 덩이가 마르는 중간 상태에서 이어 가는 계획을 OpenBW에서 확인한다. 시험용 상태 `test_macro_states.json` 도 만든다 |
+| `mix.py` / `mix_rl.py` | 여러 종류를 섞은 목표를 탐색으로 풀고 OpenBW에서 고른다 / 같은 문제의 강화학습 환경과 PPO |
+| `gate_methods.py` | 게이트 유닛의 큰 목표로 방법 13개를 견준다 |
+| `climb.py` | 찾아 둔 순서를 조금씩 바꿔 OpenBW로 재며 고친다. 시드 셋의 평균으로 고르고 다른 시드 여섯으로 확인한다 |
 | `small_check.py` | 중간 상태에서 질럿과 드라군의 최적을 증명하고 계획기, 시뮬레이터를 견준다 |
 | `unit_check.py` / `unit_states.json` | 유닛 13종의 계획을 OpenBW에서 확인한다 / 견주는 데 쓰는 고정된 상태 |
 | `calibrate_units.py` | 테크 건물까지 가는 시간, 아콘을 합치는 시간, 파일런 둘레의 자리 수를 잰다 |
